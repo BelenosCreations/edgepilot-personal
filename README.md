@@ -1,3 +1,5 @@
+**v0.2.159** — Offline recovery tests inspect missing, malformed, odd and replaced generation markers after restart. They also rehearse writer exit and an explicit serialized follow-up update while retaining earlier evidence. See [generation evidence after writer exit](PAPER_GENERATION_RESTART_V02159.md).
+
 **v0.2.158** — Offline recovery tests demonstrate a late change that sequential record checks can miss. An optional generation marker lets the test reader report ambiguity when a cooperating writer updates evidence at that boundary. See [generation marker rehearsal](PAPER_INVENTORY_GENERATION_V02158.md).
 
 **v0.2.157** — Fresh-process recovery tests report ambiguity when signed records or pins change during inventory. The tests preserve both generations and cover replacements with identical bytes. See [evidence changes during inventory](PAPER_RESTART_EVIDENCE_CHANGES_V02157.md).

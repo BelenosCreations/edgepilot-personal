@@ -3192,6 +3192,9 @@ class PromotionCheckpointTests(unittest.TestCase):
                             "pin-same-digest-replacement")
         record_cases = ("record-absent", "record-missing-body", "record-missing-seal",
                         "record-bad-seal", "record-bad-body", "record-wrong-source")
+        generation_cases = ("generation-missing", "generation-malformed", "generation-odd",
+                            "generation-identical-replacement", "generation-writer-exit",
+                            "generation-writer-resume")
         race_cases = ("replace-between-body-and-seal", "replace-between-records-and-pins",
                       "replace-pin-after-read", "replace-body-with-identical-bytes",
                       "late-record-replacement", "late-generation-committed",
@@ -3200,8 +3203,9 @@ class PromotionCheckpointTests(unittest.TestCase):
                          "restart-unmatched", "restart-malformed", "restart-replaced",
                          *record_cases)
         pinned_cases = ("stale-and-current", "stale-only", "missing-pin",
-                        *pin_update_cases, *restart_cases, *race_cases)
+                        *pin_update_cases, *restart_cases, *race_cases, *generation_cases)
         self.assertIn(case, (*exit_points, *pin_update_cases, *restart_cases, *race_cases,
+                             *generation_cases,
                              "clean", "holding-swap", "parked-name-swap",
                              "manifest-tamper", "evidence-tamper"))
         libc = ctypes.CDLL(None, use_errno=True)
@@ -3547,7 +3551,7 @@ class PromotionCheckpointTests(unittest.TestCase):
         if case in pinned_cases:
             self.assertEqual(read_signed_record(prior_manifest, prior_signature), earlier_record)
             self.assertNotEqual(sha(earlier_raw), sha(raw))
-            if case not in ("missing-pin", *pin_update_cases, *restart_cases, *race_cases):
+            if case not in ("missing-pin", *pin_update_cases, *restart_cases, *race_cases, *generation_cases):
                 review_evidence_paths.append(pin)
             if case == "stale-only":
                 review_evidence_paths.extend((root / manifest.name, root / signature.name))
@@ -3561,7 +3565,111 @@ class PromotionCheckpointTests(unittest.TestCase):
         elif case in ("stale-only", "missing-pin"):
             with self.assertRaises(recovery.DecimalRecoveryDenied):
                 read_pinned_record(observe_pin())
-        if case in race_cases:
+        if case in generation_cases:
+            generation = root / "inventory-generation"
+            command = [sys.executable,
+                       str(Path(__file__).with_name("stage_pin_restart_rehearsal.py"))]
+
+            def snapshot_generation_fixture():
+                entries = {}
+                for path in root.rglob("*"):
+                    identity = path.lstat()
+                    entries[path.relative_to(root)] = (
+                        identity.st_dev, identity.st_ino, identity.st_mode,
+                        identity.st_mtime_ns, identity.st_nlink,
+                        path.read_bytes() if stat.S_ISREG(identity.st_mode) else None,
+                    )
+                return entries
+
+            def restart_guarded():
+                before = snapshot_generation_fixture()
+                result = subprocess.run(
+                    command, input=json.dumps({"root": str(root), "key": key.hex(),
+                                               "kind": kind, "generation_guard": True}),
+                    text=True, capture_output=True, check=True, timeout=10,
+                )
+                self.assertEqual(snapshot_generation_fixture(), before)
+                return json.loads(result.stdout)
+
+            def assert_generation_ambiguous():
+                self.assertEqual(restart_guarded(), {
+                    "status": "ambiguous", "changed": ["inventory-generation"],
+                })
+
+            if case == "generation-missing":
+                assert_generation_ambiguous()
+                self.assertFalse(os.path.lexists(generation))
+            elif case in ("generation-malformed", "generation-odd"):
+                value = b"2x" if case == "generation-malformed" else b"3"
+                generation.write_bytes(value)
+                assert_generation_ambiguous()
+                self.assertEqual(generation.read_bytes(), value)
+            else:
+                generation.write_bytes(b"0")
+                self.assertEqual(restart_guarded()["status"], "active-pin-observed")
+                if case == "generation-identical-replacement":
+                    self.assert_fresh_inventory_during_replacement(
+                        root, key, kind, "after-record-rechecks",
+                        {generation: b"0"}, [generation], generation_guard=True)
+                else:
+                    archive = root / "retained-generation-update"
+                    archive.mkdir(mode=0o700)
+                    saved = {}
+                    for path in (manifest, signature, pin, generation):
+                        archived = archive / path.name
+                        os.link(path, archived)
+                        saved[archived] = (path.lstat(), path.read_bytes())
+
+                    def replace_entry(path, contents):
+                        incoming = root / ("incoming-" + path.name)
+                        incoming.write_bytes(contents)
+                        os.replace(incoming, path)
+
+                    writer = os.fork()
+                    if writer == 0:
+                        try:
+                            replace_entry(generation, b"1")
+                            os._exit(94)
+                        finally:
+                            os._exit(99)
+                    _, status = os.waitpid(writer, 0)
+                    self.assertEqual(os.waitstatus_to_exitcode(status), 94)
+                    self.assertEqual(generation.read_bytes(), b"1")
+                    os.link(generation, archive / "interrupted-generation")
+                    assert_generation_ambiguous()
+
+                    if case == "generation-writer-resume":
+                        # Explicit serialized test writer. Read-only inventory
+                        # has left the interrupted generation intact.
+                        next_writer = os.fork()
+                        if next_writer == 0:
+                            try:
+                                replace_entry(generation, b"3")
+                                replace_entry(manifest, earlier_raw)
+                                replace_entry(signature, seal(earlier_raw).encode("ascii"))
+                                replace_entry(pin, sha(earlier_raw).encode("ascii"))
+                                replace_entry(generation, b"4")
+                                os._exit(95)
+                            finally:
+                                os._exit(99)
+                        _, status = os.waitpid(next_writer, 0)
+                        self.assertEqual(os.waitstatus_to_exitcode(status), 95)
+                        self.assertEqual(generation.read_bytes(), b"4")
+                        reviewed = restart_guarded()
+                        self.assertEqual(reviewed["status"], "active-pin-observed")
+                        self.assertEqual(reviewed["active"], {
+                            "state": "signed-record", "digest": sha(earlier_raw),
+                        })
+                        self.assertEqual(read_signed_record(manifest, signature), earlier_record)
+                        with self.assertRaises(recovery.DecimalRecoveryDenied):
+                            independently_review()
+                        self.assertFalse(os.path.lexists(earlier_parked))
+                    for archived, (identity, contents) in saved.items():
+                        self.assertTrue(os.path.samestat(archived.lstat(), identity))
+                        self.assertEqual(archived.read_bytes(), contents)
+                    self.assertEqual((archive / "interrupted-generation").read_bytes(), b"1")
+                retained_before_review = {path.name: path.read_bytes() for path in records.iterdir()}
+        elif case in race_cases:
             self.assertEqual(independently_review(), "stage-at-parked-location")
             stable_record = {path: path.read_bytes() for path in (prior_manifest, prior_signature)}
             generation_guard = case in ("late-generation-committed", "late-generation-pending")
@@ -4246,6 +4354,42 @@ class PromotionCheckpointTests(unittest.TestCase):
 
     def test_checkpoint_late_generation_pending(self):
         self.assert_checkpoint_operator_parking_exit("late-generation-pending")
+
+    def test_terminal_generation_missing(self):
+        self.assert_terminal_operator_parking_exit("generation-missing")
+
+    def test_terminal_generation_malformed(self):
+        self.assert_terminal_operator_parking_exit("generation-malformed")
+
+    def test_terminal_generation_odd(self):
+        self.assert_terminal_operator_parking_exit("generation-odd")
+
+    def test_terminal_generation_identical_replacement(self):
+        self.assert_terminal_operator_parking_exit("generation-identical-replacement")
+
+    def test_terminal_generation_writer_exit(self):
+        self.assert_terminal_operator_parking_exit("generation-writer-exit")
+
+    def test_terminal_generation_writer_resume(self):
+        self.assert_terminal_operator_parking_exit("generation-writer-resume")
+
+    def test_checkpoint_generation_missing(self):
+        self.assert_checkpoint_operator_parking_exit("generation-missing")
+
+    def test_checkpoint_generation_malformed(self):
+        self.assert_checkpoint_operator_parking_exit("generation-malformed")
+
+    def test_checkpoint_generation_odd(self):
+        self.assert_checkpoint_operator_parking_exit("generation-odd")
+
+    def test_checkpoint_generation_identical_replacement(self):
+        self.assert_checkpoint_operator_parking_exit("generation-identical-replacement")
+
+    def test_checkpoint_generation_writer_exit(self):
+        self.assert_checkpoint_operator_parking_exit("generation-writer-exit")
+
+    def test_checkpoint_generation_writer_resume(self):
+        self.assert_checkpoint_operator_parking_exit("generation-writer-resume")
 
     def assert_concurrent_review_after_interrupted_cleanup(self, target, stage, independent,
                                                            inspect, cleanup, tip):
