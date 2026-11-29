@@ -1,3 +1,7 @@
+## v0.2.162 — Preserve preexisting quote history
+
+Binding the owner paper ledger leaves existing observations in storage. The paper worker starts a new quote history for its bound account, and older observations are excluded from its strategy and retention queries.
+
 ## v0.2.161 — Owner-scoped stock paper worker
 
 The owner dashboard uses a fresh worker heartbeat to report whether monitoring is active. The opt-in owner stock paper worker supports Auto and Micro sessions. Explicit Start verifies the selected Public portfolio, binds the paper ledger to that account and polls up to five configured equity symbols during the regular session. It pauses on account or credential changes and on restart. The existing global worker and broker order gates remain off for the owner deployment.

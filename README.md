@@ -120,7 +120,7 @@
 
 # EdgePilot
 
-Current backend release **v0.2.161**. See [release history](CHANGELOG.md).
+Current backend release **v0.2.162**. See [release history](CHANGELOG.md).
 
 **Android-first trading intelligence, portfolio research, and risk-controlled automation. Public source, private account infrastructure; still in controlled development.**
 

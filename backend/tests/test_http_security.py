@@ -231,12 +231,22 @@ class HttpSecurityTests(unittest.TestCase):
                                           json={'confirmation': 'START PAPER'})
             self.assertEqual(denied.status_code, 409)
             self.assertIsNone(automation.owner_paper_account(str(self.appmod.DB)))
+            with self.appmod.database() as con:
+                for seconds, bid in ((180, '99.00'), (90, '99.50')):
+                    stamp = (oldest - timedelta(seconds=seconds)).isoformat()
+                    con.execute('''INSERT INTO automation_quotes
+                        (engine,symbol,asset_class,captured_at,bid,ask,provider_timestamp)
+                        VALUES('auto','AAPL','stock',?,?,?,?)''', (stamp,bid,bid,stamp))
             for _ in range(2):
                 post(start_path, {'confirmation': 'START PAPER'})
             self.assertEqual(sum(event['event'] == 'RUNNING' for event in read_status()['events']), 1)
 
-            for _ in range(3):
+            for _ in range(2):
                 self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker', owner_paper=True)['status'], 'OBSERVED')
+                self.assertEqual(read_status()['paper']['openPositions'], [])
+            self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker', owner_paper=True)['status'], 'OBSERVED')
+            with self.appmod.database() as con:
+                self.assertEqual(con.execute('SELECT COUNT(*) FROM automation_quotes').fetchone()[0],5)
             paper = read_status()['paper']
             position, = paper['openPositions']
             self.assertEqual(position['symbol'], 'AAPL')
