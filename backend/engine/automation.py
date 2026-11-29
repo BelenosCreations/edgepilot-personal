@@ -93,6 +93,8 @@ def setup(path):
         con.execute('''CREATE TABLE IF NOT EXISTS automation_highwater(
             id INTEGER PRIMARY KEY CHECK(id=1), peak_equity TEXT NOT NULL)''')
         con.execute("INSERT OR IGNORE INTO automation_highwater(id,peak_equity) VALUES(1,'0.00')")
+        con.execute('''CREATE TABLE IF NOT EXISTS owner_paper_scope(
+            id INTEGER PRIMARY KEY CHECK(id=1), account_id TEXT NOT NULL)''')
         con.execute('''CREATE TABLE IF NOT EXISTS automation_worker_lease(
             id INTEGER PRIMARY KEY CHECK(id=1), worker_id TEXT NOT NULL, expires_at TEXT NOT NULL)''')
 
@@ -160,7 +162,13 @@ def _set_engine(con,engine,state,reason):
     event(con,engine,state.upper(),reason)
 
 
-def control(path,action,engine=None):
+def owner_paper_account(path):
+    with db(path) as con:
+        row=con.execute('SELECT account_id FROM owner_paper_scope WHERE id=1').fetchone()
+        return row['account_id'] if row else None
+
+
+def control(path,action,engine=None,*,owner_account=None):
     if action not in ('start','pause','stop','reset_emergency','emergency'):
         raise ValueError('Unsupported automation control')
     if engine is not None and engine not in ENGINES:
@@ -199,6 +207,20 @@ def control(path,action,engine=None):
                 allocation=dec(c['stock_allocation']) if engine=='auto' else dec(c['allocation'])
                 if allocation<=0 or dec(c['max_per_trade'])<=0:
                     raise ValueError('Set a positive equity allocation and per-trade limit before paper trading')
+            scope=con.execute('SELECT account_id FROM owner_paper_scope WHERE id=1').fetchone()
+            if scope and owner_account is None:
+                raise ValueError('This paper ledger requires the owner paper worker')
+            if owner_account is not None:
+                if m['mode']!='paper' or not owner_account:
+                    raise ValueError('Owner worker requires a verified account in Paper mode')
+                if scope and scope['account_id']!=owner_account:
+                    raise ValueError('Reconnect the Public account linked to this paper ledger')
+                if not scope:
+                    if con.execute('SELECT 1 FROM paper_positions LIMIT 1').fetchone():
+                        raise ValueError('Existing paper trades require an account review before activation')
+                    con.execute('INSERT INTO owner_paper_scope VALUES(1,?)',(owner_account,))
+                    # Legacy Observe quotes have no account provenance.
+                    con.execute('DELETE FROM automation_quotes')
             previous=con.execute('SELECT state,reason,session_started_at FROM automation_engines WHERE engine=?',(engine,)).fetchone()
             if previous['state']!='running':
                 open_positions=con.execute("SELECT COUNT(*) AS n FROM paper_positions WHERE engine=? AND status='OPEN'",(engine,)).fetchone()['n']
@@ -369,7 +391,7 @@ def _pause(con,engine,reason):
             con.execute('UPDATE automation_master SET enabled=0,updated_at=? WHERE id=1',(now(),))
 
 
-def process_quote(path,engine,quote,commission_bps='10'):
+def process_quote(path,engine,quote,commission_bps='10',*,owner_cycle=None):
     """Experimental trend-following paper model; never a validated profit signal.
 
     A virtual fill opens at the *ask* and closes at the *bid*, with assumed
@@ -385,6 +407,15 @@ def process_quote(path,engine,quote,commission_bps='10'):
         con.execute('BEGIN IMMEDIATE')
         m=con.execute('SELECT * FROM automation_master WHERE id=1').fetchone()
         e=con.execute('SELECT * FROM automation_engines WHERE engine=?',(engine,)).fetchone()
+        scope=con.execute('SELECT account_id FROM owner_paper_scope WHERE id=1').fetchone()
+        if scope and owner_cycle is None:
+            return {'action':'SKIP','reason':'Paper ledger requires the owner paper worker'}
+        if owner_cycle is not None:
+            account,updated_at=owner_cycle
+            selected=con.execute("SELECT v FROM settings WHERE k='account_id'").fetchone()
+            if (m['mode']!='paper' or m['updated_at']!=updated_at or not scope or
+                    scope['account_id']!=account or not selected or selected['v']!=account):
+                return {'action':'SESSION_CHANGED'}
         if not m['enabled'] or m['emergency'] or m['mode'] not in ('observe','paper') or e['state']!='running':
             return {'action':'SKIP','reason':'Engine inactive or emergency stop'}
         # The Public quote may look fresh outside regular stock market hours.
@@ -548,10 +579,13 @@ def process_quote(path,engine,quote,commission_bps='10'):
                 'warning':'Experimental paper trend rule, not a validated profitable strategy'}
 
 
-def fail_closed(path,reason):
+def fail_closed(path,reason,*,expected_update=None):
     """Any market-data or worker failure pauses engines and requires human restart."""
     with db(path) as con:
         con.execute('BEGIN IMMEDIATE')
+        if expected_update is not None and con.execute(
+                'SELECT updated_at FROM automation_master WHERE id=1').fetchone()[0]!=expected_update:
+            return
         for engine in ENGINES:
             _pause(con,engine,str(reason)[:160])
         con.execute('UPDATE automation_master SET enabled=0,last_error=?,updated_at=? WHERE id=1',

@@ -1,3 +1,7 @@
+## v0.2.161 — Owner-scoped stock paper worker
+
+The owner dashboard uses a fresh worker heartbeat to report whether monitoring is active. The opt-in owner stock paper worker supports Auto and Micro sessions. Explicit Start verifies the selected Public portfolio, binds the paper ledger to that account and polls up to five configured equity symbols during the regular session. It pauses on account or credential changes and on restart. The existing global worker and broker order gates remain off for the owner deployment.
+
 ## v0.2.160 — 2026-11-29 America/New_York — Review owner paper results
 
 The Android dashboard Overview shows virtual cash, unrealized net, open simulated positions, and the last 50 closed paper trades. Entries and exits show simulated prices, fees and net results. Repeating Start on a running engine leaves its session and start history intact.

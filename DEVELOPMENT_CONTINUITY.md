@@ -8,9 +8,9 @@ On November 29, 2026, the owner approved outcome-driven development and clarifie
 
 | Priority | Owner outcome | Required evidence | Current status |
 | --- | --- | --- | --- |
-| 1 | Reliable personal app access and Public connection | Owner can open the intended Android build, sign in, select their Public account, refresh account data and reconnect after an expired session | Earlier legacy login and owner data checks exist; current complete flow needs verification |
+| 1 | Reliable personal app access and Public connection | Owner can open the intended Android build, sign in, select their Public account, refresh account data and reconnect after an expired session | Owner login, selected Public account and portfolio verified through production HTTPS. Android reconnect remains open |
 | 2 | Useful dashboard and research | Correct balances, holdings, account history, source-labelled quotes and price history; usable refresh, loading and error states; approved research and settings work through the interface | Components exist; end-to-end owner acceptance remains open |
-| 3 | Complete paper-trading flow | Owner configures an approved strategy and risk limits, starts a paper session, sees simulated entries/exits, positions, cash, fees and P&L, then pauses/stops and reviews the session | The legacy Android Overview displays positions, cash, fees and P&L. Synthetic HTTP and worker integration passes; production activation and owner-device acceptance remain open |
+| 3 | Complete paper-trading flow | Owner configures an approved strategy and risk limits, starts a paper session, sees simulated entries/exits, positions, cash, fees and P&L, then pauses/stops and reviews the session | Overview shows cash, positions, fees and P&L. The opt-in owner stock worker passes synthetic verification from Start through simulated fills and account-switch pause. Verify production and phone acceptance |
 | 4 | Effective risk and balance controls | Protected balance, per-trade limits, historical loss stop and duplicate-request handling operate through the paper flow; outside account changes receive the intended review/reconciliation | Synthetic owner flow verifies the per-trade cap and duplicate Start behavior. Full protected-balance, historical loss and outside-account change acceptance remains open |
 | 5 | Reliable daily use | Owner settings and records survive restart, recovery is verified, failures produce useful status, and biometric login is completed on the owner's device where needed | Permanent owner-device acceptance remains open |
 | 6 | Approved live-trading functionality | After the complete paper flow passes, review live implementation and existing authorization, then perform only the specifically authorized constrained trial with verified order reconciliation, pause/stop and risk controls | Disabled; further implementation, validation and applicable authorization required |
@@ -21,11 +21,11 @@ The broader product goal includes the already approved strategy, micro-session a
 
 ## Immediate next development batch
 
-1. Verify current main, CI, and the matching Render application deployment. The intended owner APK is `com.edgepilot.mobile` v0.19.17 at `https://edgepilot.belenoscreations.biz/`. The hosted update works through that existing APK. The independently authenticated `/owner` read-only dashboard uses a separate account path.
-2. Verify the intended production owner authentication path, the selected Public account and the worker state through the existing authenticated diagnostics. The production owner token check in Continuity 023 was blocked at the credential destination review. A physical-phone check can verify Settings → Public Brokerage Connection → Verify connection and Overview → Automation Command Center. Record only the connection and worker status, without credentials or account identifiers.
-3. Resolve the account-scoped paper activation blocker using the verified owner path. The independent owner read-only profiles require the legacy global worker to be off for coexistence. Do not turn that worker on blindly or mix the two authentication paths. Use the verified scope and retain the separate account and data protections.
-4. Run one owner paper session through the normal Android controls once eligibility is verified. In Overview → Paper Trading Results, expect virtual cash, open positions, fees, recent closed trades and P&L. An empty ledger should show explicit empty states. Existing paper records remain visible after pause and stop.
-5. Check protected balance, historical loss stops, restart/recovery and outside-account review through the same owner flow. Defer additional-user rollout until owner functionality is accepted.
+1. Verify current main, CI, and the matching Render application deployment. The intended owner APK is `com.edgepilot.mobile` v0.19.17 at `https://edgepilot.belenoscreations.biz/`. The independently authenticated `/owner` read-only dashboard remains a separate path.
+2. Production owner login, selected Public account and portfolio were verified. The prior global worker was disabled and its November 11 heartbeat was stale even though the saved Auto engine showed Running. The legacy paper ledger reported zero positions and zero completed trades.
+3. Use the separately scoped `EDGE_OWNER_PAPER_WORKER_ENABLED=true` on the existing service for the owner paper flow. Keep the legacy global worker and real execution off. Verify a fresh heartbeat while idle and confirm stale Observe does not restart. Rollback: set the owner-paper flag to false and verify the worker is disabled. Keep the persistent ledger and account binding.
+4. On Android, verify selected Public access, save equity symbols in Markets, then save Paper mode, virtual capital, master safeguards and the Auto or Micro stock plan. Start explicitly. A closed session should wait for the regular session. During an open session, require verified quotes before fills. Verify paper results, pause and stop.
+5. Check historical loss stops, restart/recovery and outside-account review through the same owner flow. Defer additional-user rollout until owner functionality is accepted.
 
 ## Progress rules
 
@@ -46,12 +46,8 @@ The competing-writer generation-marker experiment is deferred. Existing tests an
 
 ## Verification and checkpoint
 
-- v0.2.160 adds the owner paper-results view and covers the legacy sign-in → verified selection → dashboard → paper start → simulated entry → pause/resume → simulated exit → stop and review flow using fabricated Public observations. This batch changes no production activation or account settings. Verify the release commit and its exact PR/main Actions and Render deploy independently.
-- At the start of Continuity 023, GitHub main was `81433a94500ef5f54e844a7d137683a44613b467` (documentation only). Render still ran the application baseline below. The APK host and Render service both returned HTTP 200 from `/healthz` and the APK host served the legacy dashboard.
-
-- The application baseline is v0.2.159, PR #187 head `92a1ebbcd48ddb6bf74b1e5dc53ca6e442a650d5`, with passed [Actions #46277957470](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/46277957470).
-- Main `e6061c656dddeec35c6bde37b699bbf6e77ade9c` passed [Actions #46278240496](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/46278240496) and was verified live as Render `dep-dc647abbc2fs73bgp810`, with HTTP 200 from `/healthz`, in the preceding completed development session.
-- Physical-device acceptance is tracked separately from synthetic testing.
+- v0.2.161 adds the owner-scoped worker and truthful monitoring readiness. Its exact CI, Render deploy and production verification should be checked independently.
+- v0.2.160 was verified at main `e94aacbe66797f69b85c9a41d38ef734314e7443`, Render `dep-dc64rq0jo6nc73dedhog` and [main Actions #46282282412](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/46282282412). Both the APK host and Render host served matching dashboard assets and HTTP 200 health. Phone acceptance is tracked separately.
 
 ## Restrictions and infrastructure
 
@@ -66,7 +62,7 @@ The competing-writer generation-marker experiment is deferred. Existing tests an
 ## Copyable resume instruction
 
 ```text
-EdgePilot Continuity 024
+EdgePilot Continuity 025
 
 Continue EdgePilot development autonomously toward full functionality for the owner's account. Read DEVELOPMENT_CONTINUITY.md on main in BelenosCreations/edgepilot-personal, verify the current checkpoint, and advance the active owner acceptance steps. Prioritize a complete dashboard-to-paper-trading flow and effective risk controls. Defer additional-user rollout. Each batch must deliver a working owner action or remove a specific blocker. Follow the restrictions and progress rules in that file.
 ```

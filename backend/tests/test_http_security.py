@@ -177,13 +177,16 @@ class HttpSecurityTests(unittest.TestCase):
             return self.client.get('/api/automation/status', base_url=self.base_url).get_json()
 
         account_id = 'synthetic-owner'
+        other_account = 'different-test-account'
         prices = iter([('100.00', '100.02'), ('100.50', '100.52'),
                        ('101.00', '101.02'), ('106.00', '106.02')])
 
         def provider(method, path, body=None):
             if (method, path) == ('GET', '/userapigateway/trading/account'):
-                return {'accounts': [{'accountId': account_id}]}
-            if (method, path) == ('GET', f'/userapigateway/trading/{account_id}/portfolio/v2'):
+                return {'accounts': [{'accountId': account_id}, {'accountId': other_account}]}
+            if method == 'GET' and path in (
+                    f'/userapigateway/trading/{account_id}/portfolio/v2',
+                    f'/userapigateway/trading/{other_account}/portfolio/v2'):
                 return {'totalAccountValue': '300.00', 'buyingPower': {'cashOnlyBuyingPower': '300.00'},
                         'positions': [], 'orders': []}
             self.assertEqual((method, path), ('POST', f'/userapigateway/marketdata/{account_id}/quotes'))
@@ -201,11 +204,13 @@ class HttpSecurityTests(unittest.TestCase):
             return snapshot(call, account, symbol, now=next(observations).isoformat())
 
         with patch.object(self.appmod, 'pub', side_effect=provider) as public, \
-                patch.object(self.appmod, 'discovered_market_candidates', return_value=(['AAPL'], [], 0, 1)), \
+                patch.object(self.appmod, 'owner_paper_enabled', True), \
                 patch('engine.stock_session.regular_session_state', return_value='OPEN'), \
                 patch.object(market_snapshot, 'stock_snapshot', side_effect=capture), \
-                patch.dict(os.environ, {'EDGE_AUTOMATION_WORKER_ENABLED': 'true'}):
+                patch.object(self.appmod.credential_vault, 'status', return_value={'usable': True}):
             post('/api/settings', {'account_id': account_id})
+            post('/api/scanner/config', {'symbols': 'AAPL', 'mode': 'automatic',
+                                        'equityPerScan': 5, 'eventsPerScan': 5})
             dashboard = self.client.get('/api/dashboard', base_url=self.base_url).get_json()
             self.assertEqual(dashboard['broker']['balance'], '300.00')
             self.assertFalse(dashboard['liveTradingAvailable'])
@@ -218,14 +223,20 @@ class HttpSecurityTests(unittest.TestCase):
                 **engine_config.DEFAULTS['auto'], 'stock_market': True,
                 'stock_allocation': '1000.00', 'max_per_trade': '50.00',
             })
-            self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker')['status'], 'IDLE')
+            self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker', owner_paper=True)['status'], 'IDLE')
             start_path = '/api/automation/auto/start'
+            self.assertTrue(read_status()['workerReady'])
+            with patch.object(self.appmod.credential_vault, 'status', return_value={'usable': False}):
+                denied = self.client.post(start_path, base_url=self.base_url, headers=headers,
+                                          json={'confirmation': 'START PAPER'})
+            self.assertEqual(denied.status_code, 409)
+            self.assertIsNone(automation.owner_paper_account(str(self.appmod.DB)))
             for _ in range(2):
                 post(start_path, {'confirmation': 'START PAPER'})
             self.assertEqual(sum(event['event'] == 'RUNNING' for event in read_status()['events']), 1)
 
             for _ in range(3):
-                self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker')['status'], 'OBSERVED')
+                self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker', owner_paper=True)['status'], 'OBSERVED')
             paper = read_status()['paper']
             position, = paper['openPositions']
             self.assertEqual(position['symbol'], 'AAPL')
@@ -238,11 +249,11 @@ class HttpSecurityTests(unittest.TestCase):
             post('/api/automation/auto/pause', {})
             self.assertEqual(read_status()['engines']['auto']['state'], 'paused')
             previous_calls = public.call_count
-            self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker')['status'], 'IDLE')
+            self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker', owner_paper=True)['status'], 'IDLE')
             self.assertEqual(public.call_count, previous_calls)
             post(start_path, {'confirmation': 'START PAPER'})
 
-            self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker')['status'], 'OBSERVED')
+            self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker', owner_paper=True)['status'], 'OBSERVED')
             post('/api/automation/auto/stop', {})
             stopped = read_status()
             self.assertEqual(stopped['engines']['auto']['state'], 'stopped')
@@ -257,6 +268,16 @@ class HttpSecurityTests(unittest.TestCase):
             expected_cash = Decimal('2000.00') + Decimal(trade['realized_net'])
             self.assertEqual(paper['cashBalance'], automation.cash(expected_cash))
             self.assertEqual(paper['equity'], paper['cashBalance'])
+
+            post(start_path, {'confirmation': 'START PAPER'})
+            post('/api/settings', {'account_id': other_account})
+            self.assertFalse(read_status()['master']['enabled'])
+            self.assertEqual(automation.owner_paper_account(str(self.appmod.DB)), account_id)
+            denied = self.client.post(start_path, base_url=self.base_url, headers=headers,
+                                      json={'confirmation': 'START PAPER'})
+            self.assertEqual(denied.status_code, 400)
+            self.assertIn('linked to this paper ledger', denied.get_json()['error'])
+            self.assertEqual(read_status()['paper']['recentTrades'], [trade])
 
     def test_emergency_stop_latches_and_reset_never_restarts_engine(self):
         login=self.sign_in()

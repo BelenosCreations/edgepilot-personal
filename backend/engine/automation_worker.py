@@ -18,7 +18,7 @@ _worker=None
 _worker_lock=threading.Lock()
 
 
-def one_cycle(appmod, worker_id):
+def one_cycle(appmod, worker_id, *, owner_paper=False):
     path=str(appmod.DB)
     if not automation.acquire_lease(path,worker_id):
         return {'status':'LEASE_HELD','scanned':0}
@@ -33,6 +33,11 @@ def one_cycle(appmod, worker_id):
     if not engines:
         automation.heartbeat(path,worker_id)
         return {'status':'IDLE','scanned':0}
+    expected_update=m['updated_at'] if owner_paper else None
+    if owner_paper and (m['mode']!='paper' or 'fifteen' in engines):
+        automation.fail_closed(path,'Owner worker supports stock paper sessions only',
+                               expected_update=expected_update)
+        return {'status':'FAIL_CLOSED','scanned':0}
     if not m['mode'] in ('observe','paper'):
         automation.fail_closed(path,'Unsupported automation mode')
         return {'status':'FAIL_CLOSED','scanned':0}
@@ -41,7 +46,8 @@ def one_cycle(appmod, worker_id):
     if m['mode']=='paper' and any(e in engines for e in ('auto','micro')):
         session=stock_session.regular_session_state()
         if session=='UNKNOWN':
-            automation.fail_closed(path,'Stock exchange schedule unavailable; manual resume required')
+            automation.fail_closed(path,'Stock exchange schedule unavailable; manual resume required',
+                                   expected_update=expected_update)
             observation_health.record_cycle(path,mode=m['mode'],state='CALENDAR_UNKNOWN',
                                             market_session=session,issue='Exchange schedule unavailable')
             automation.heartbeat(path,worker_id)
@@ -53,6 +59,8 @@ def one_cycle(appmod, worker_id):
             return {'status':'MARKET_CLOSED','scanned':0}
     try:
         account=appmod.selected_account()
+        if owner_paper and automation.owner_paper_account(path)!=account:
+            raise ValueError('Selected Public account does not match the paper ledger')
         from . import opportunity_scan, market_snapshot
         stock_engines=[engine for engine in ('auto','micro') if engine in engines]
         if stock_engines and m['mode']=='observe':
@@ -67,17 +75,22 @@ def one_cycle(appmod, worker_id):
                 config=con.execute('SELECT symbols FROM scan_config WHERE id=1').fetchone()
                 discovery=con.execute('''SELECT mode,cursor,equity_per_scan FROM discovery_config WHERE id=1''').fetchone()
                 watch=opportunity_scan.stock_universe(config['symbols'] if config else '')
-            if discovery:
-                mode=discovery['mode']
-                count=min(5,max(1,discovery['equity_per_scan']))
-                cursor=discovery['cursor']
+            if owner_paper:
+                # Keep a stable universe so the strategy can observe each symbol
+                # over consecutive cycles without depending on catalog discovery.
+                discovered=watch[:5]
             else:
-                mode,count,cursor='automatic',5,0
-            discovered,ignored,next_cursor,total=appmod.discovered_market_candidates(
-                account,mode,count,0,cursor,watch,issues)
-            if discovery and mode!='watchlist' and total:
-                with appmod.database() as con:
-                    con.execute('UPDATE discovery_config SET cursor=? WHERE id=1',(next_cursor,))
+                if discovery:
+                    mode=discovery['mode']
+                    count=min(5,max(1,discovery['equity_per_scan']))
+                    cursor=discovery['cursor']
+                else:
+                    mode,count,cursor='automatic',5,0
+                discovered,ignored,next_cursor,total=appmod.discovered_market_candidates(
+                    account,mode,count,0,cursor,watch,issues)
+                if discovery and mode!='watchlist' and total:
+                    with appmod.database() as con:
+                        con.execute('UPDATE discovery_config SET cursor=? WHERE id=1',(next_cursor,))
             symbols=list(dict.fromkeys(required_symbols+discovered[:5]))
             if not symbols and m['mode']=='paper':
                 raise ValueError('No eligible equities; paper model must pause rather than invent quotes')
@@ -96,7 +109,12 @@ def one_cycle(appmod, worker_id):
             valid=False
             for engine in stock_engines:
                 try:
-                    result=automation.process_quote(path,engine,quote)
+                    if owner_paper:
+                        result=automation.process_quote(path,engine,quote,owner_cycle=(account,expected_update))
+                    else:
+                        result=automation.process_quote(path,engine,quote)
+                    if result['action']=='SESSION_CHANGED':
+                        return {'status':'SESSION_CHANGED','scanned':scanned}
                     if result['action']=='MARKET_CLOSED':
                         # Session closed between preflight and processing; never model fills.
                         observation_health.record_cycle(
@@ -140,7 +158,8 @@ def one_cycle(appmod, worker_id):
                 symbols=attempted,accepted=accepted,rejected=rejected,
                 quote_age_seconds=max(ages) if ages else None,
                 issue='No usable verified Public stock quotes; manual restart required')
-            automation.fail_closed(path,'No usable fresh stock quotes from Public; manual resume required')
+            automation.fail_closed(path,'No usable fresh stock quotes from Public; manual resume required',
+                                   expected_update=expected_update)
             automation.heartbeat(path,worker_id)
             return {'status':'PAUSED_NO_DATA','scanned':0}
         cycle_state='PARTIAL' if rejected and accepted else 'OK' if accepted else 'NO_DATA'
@@ -156,7 +175,8 @@ def one_cycle(appmod, worker_id):
     except Exception as exc:
         # Worker errors must never silently appear as successful observations.
         LOG.exception('EdgePilot worker safety pause')
-        automation.fail_closed(path,'Market access or worker failure: '+type(exc).__name__)
+        automation.fail_closed(path,'Market access or worker failure: '+type(exc).__name__,
+                               expected_update=expected_update)
         observation_health.record_cycle(
             path,mode=m['mode'],state='ERROR',market_session=session,
             symbols=attempted,accepted=accepted,rejected=rejected,
@@ -166,22 +186,22 @@ def one_cycle(appmod, worker_id):
         return {'status':'PAUSED_ERROR','scanned':0}
 
 
-def _run(appmod, interval):
+def _run(appmod, interval, owner_paper):
     worker_id=str(uuid.uuid4())
     while True:
         try:
-            one_cycle(appmod,worker_id)
+            one_cycle(appmod,worker_id,owner_paper=owner_paper)
         except Exception:
             LOG.exception('EdgePilot automation worker unexpected error')
         threading.Event().wait(interval)
 
 
-def start_web_worker(appmod):
+def start_web_worker(appmod, *, owner_paper=False):
     """Only one Gunicorn worker and one persistent local volume are supported.
     Never called during local unit tests unless explicitly opted in.
     """
     global _worker
-    if os.getenv('EDGE_AUTOMATION_WORKER_ENABLED','false').lower()!='true':
+    if not owner_paper and os.getenv('EDGE_AUTOMATION_WORKER_ENABLED','false').lower()!='true':
         return False
     with _worker_lock:
         if _worker is not None and _worker.is_alive():
@@ -189,7 +209,7 @@ def start_web_worker(appmod):
         delay=int(os.getenv('EDGE_AUTOMATION_POLL_SECONDS','90'))
         if not 60<=delay<=3600:
             raise ValueError('Worker poll interval must be 60–3600 seconds')
-        _worker=threading.Thread(target=_run,args=(appmod,delay),daemon=True,
+        _worker=threading.Thread(target=_run,args=(appmod,delay,owner_paper),daemon=True,
                                 name='edgepilot-paper-observer')
         _worker.start()
     return True

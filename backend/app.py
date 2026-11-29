@@ -17,6 +17,12 @@ staging_isolation.validate(os.environ)
 DB=Path(os.getenv('EDGE_DB_PATH',str(ROOT/'edgepilot.db')))
 TENANT_DB=shared_storage_cutover.select_tenant_database(os.environ,DB)
 TENANT_POLICY=shared_storage_cutover.permanent_identity_policy(os.environ,DB,TENANT_DB)
+owner_paper_enabled=os.getenv('EDGE_OWNER_PAPER_WORKER_ENABLED','false').lower()=='true'
+if owner_paper_enabled and (
+        TENANT_POLICY['tenant_only'] or len(os.getenv('EDGE_APP_TOKEN',''))<32
+        or any(os.getenv(flag,'false').lower()=='true' for flag in (
+            'EDGE_ISOLATED_STAGING','EDGE_AUTOMATION_WORKER_ENABLED','ENABLE_LIVE_ORDERS'))):
+    raise RuntimeError('Owner paper worker requires the private owner login and paper-only configuration')
 # A live paid /data deployment must never initialize tenant identities in the
 # legacy owner file. Existing local/offline tests retain the historic default.
 if (TENANT_DB == DB and DB.parent == shared_storage_cutover.PERSISTENT_ROOT
@@ -933,6 +939,8 @@ def save_broker_credential():
         return fail('Provide only the Public API secret',400)
     try:
         with lock:
+            if owner_paper_enabled and automation.master(str(DB))['enabled']:
+                automation.fail_closed(str(DB),'Public credential changed; verify the account and restart')
             credential_vault.save(body['secret'])
             global cached_token, expires
             cached_token=None; expires=0
@@ -948,6 +956,8 @@ def save_broker_credential():
 @app.delete('/api/broker/credentials')
 def disconnect_broker_credential():
     with lock:
+        if owner_paper_enabled and automation.master(str(DB))['enabled']:
+            automation.fail_closed(str(DB),'Public connection disconnected')
         credential_vault.clear()
         global cached_token, expires
         cached_token=None; expires=0
@@ -957,16 +967,19 @@ def disconnect_broker_credential():
     return {'ok':True,'configured':False,'message':'Public connection disconnected'}
 
 
-@app.get('/api/connection/verify')
-def verify_connection():
-    """Authenticated read-only Public API connection check. Never leaks credentials."""
-    check=connection_check.verify(
+def public_connection_check():
+    return connection_check.verify(
         configured=credential_vault.status()['usable'],
         list_accounts=lambda:pub('GET','/userapigateway/trading/account'),
         selected_account=settings().get('account_id',''),
         load_portfolio=portfolio,
     )
-    return jsonify(check)
+
+
+@app.get('/api/connection/verify')
+def verify_connection():
+    """Authenticated read-only Public API connection check. Never leaks credentials."""
+    return jsonify(public_connection_check())
 
 # v0.19.16 -- configuration-only independent trading engines.
 # These routes deliberately contain no order, activation, or paper-fill actions.
@@ -991,12 +1004,33 @@ def save_engine_profile(engine):
     except (ValueError,TypeError) as exc:
         return fail(exc,400)
 
+def worker_mode():
+    if owner_paper_enabled:
+        return 'owner_paper'
+    if os.getenv('EDGE_AUTOMATION_WORKER_ENABLED','false').lower()=='true':
+        return 'legacy'
+    return 'disabled'
+
+
+def worker_ready(mode,heartbeat):
+    if mode=='disabled' or not heartbeat:
+        return False
+    try:
+        age=(datetime.now(timezone.utc)-datetime.fromisoformat(heartbeat)).total_seconds()
+        return 0<=age<=180
+    except (TypeError,ValueError):
+        return False
+
+
 # v0.2 master automation commands. These never place a live broker order.
 @app.get('/api/automation/status')
 def automation_status():
     result=automation.status(str(DB))
     result['observationHealth']=observation_health.report(str(DB))
-    result['workerConfigured']=os.getenv('EDGE_AUTOMATION_WORKER_ENABLED','false').lower()=='true'
+    mode=worker_mode()
+    result['workerConfigured']=mode!='disabled'
+    result['workerMode']=mode
+    result['workerReady']=worker_ready(mode,result['master']['worker_heartbeat'])
     return result
 
 @app.post('/api/automation/config')
@@ -1022,15 +1056,25 @@ def automation_command(engine,action):
             confirmation='START PAPER' if m['mode']=='paper' else 'START OBSERVE'
             if action=='start' and data.get('confirmation')!=confirmation:
                 return fail('Explicit '+confirmation+' confirmation required',400)
-            if action=='start' and os.getenv('EDGE_AUTOMATION_WORKER_ENABLED','false').lower()!='true':
-                return fail('Server-side market observer is not running; automation cannot start',503)
-            if action=='start' and not settings().get('account_id'):
-                return fail('Select a verified Public account first for read-only market quotes',400)
+            account=None
             if action=='start':
-                last_heartbeat=automation.master(str(DB)).get('worker_heartbeat')
-                if not last_heartbeat or (datetime.now(timezone.utc)-datetime.fromisoformat(last_heartbeat)).total_seconds()>180:
-                    return fail('Automation worker heartbeat is missing or stale; cannot start',503)
-            result=automation.control(str(DB),action,engine)
+                mode=worker_mode()
+                if not worker_ready(mode,m['worker_heartbeat']):
+                    return fail('Paper/observe worker is disabled or its heartbeat is stale',503)
+                selected=settings().get('account_id')
+                if not selected:
+                    return fail('Select a verified Public account first for read-only market quotes',400)
+                if mode=='owner_paper':
+                    if m['mode']!='paper' or engine=='fifteen':
+                        return fail('Owner worker supports Auto and Micro stock paper sessions only',400)
+                    with database() as con:
+                        scan=con.execute('SELECT symbols FROM scan_config WHERE id=1').fetchone()
+                    if not scan or not opportunity_scan.stock_universe(scan['symbols']):
+                        return fail('Save equity symbols in Markets before starting Paper',400)
+                    if public_connection_check()['portfolio']!='verified':
+                        return fail('Verify the selected Public account and portfolio before starting Paper',409)
+                    account=selected
+            result=automation.control(str(DB),action,engine,owner_account=account)
             put('live_armed','0')
         return result
     except (ValueError,TypeError) as exc:
@@ -1151,6 +1195,9 @@ def update_settings():
                 if not new_account:raise ValueError('Select your Public account before choosing independent balance')
                 real= D(portfolio(new_account).get('totalAccountValue') or '0')
                 if new_allocation>real:raise ValueError('Independent balance cannot exceed current Public balance ($'+usd(real)+')')
+            if (owner_paper_enabled and new_account!=original['account_id']
+                    and automation.master(str(DB))['enabled']):
+                automation.fail_closed(str(DB),'Selected Public account changed; verify the account and restart')
             # no partial writes on errors, and confirmations aren't saved
             for k,v in body.items():
                 if k!='confirmation':put(k,v)
@@ -1655,7 +1702,9 @@ def scanner_history():
 
 # Uses one Render Starter web worker, shared local SQLite and a lease.
 # Experimental Observe/Paper only; production live execution still hard-blocked.
-automation_worker.start_web_worker(__import__(__name__))
+if owner_paper_enabled and automation.master(str(DB))['enabled']:
+    automation.fail_closed(str(DB),'Paper worker restarted; explicitly restart the paper session')
+automation_worker.start_web_worker(__import__(__name__),owner_paper=owner_paper_enabled)
 
 if __name__=='__main__':
     app.run(host=os.getenv('HOST','127.0.0.1'),port=int(os.getenv('PORT','8787')),debug=False)

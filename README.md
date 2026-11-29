@@ -120,7 +120,7 @@
 
 # EdgePilot
 
-Current backend release **v0.2.160**. See [release history](CHANGELOG.md).
+Current backend release **v0.2.161**. See [release history](CHANGELOG.md).
 
 **Android-first trading intelligence, portfolio research, and risk-controlled automation. Public source, private account infrastructure; still in controlled development.**
 
@@ -267,6 +267,8 @@ Markets provides configurable discovery across sampled brokerage instruments and
 The bottom navigation is designed for an Android phone, with dedicated Overview, Auto-Trade, Micro-Trade, 15-Minute, and More destinations.
 
 **Paper Trading Results** in Overview shows virtual cash and unrealized net alongside open simulated positions and up to 50 recent closed paper trades. Review the simulated entry and exit prices, fees, timestamps and net results. The report remains available after pausing or stopping a session. Virtual cash includes the protected portion, and the paper ledger is separate from Public balances and holdings.
+
+The owner can run **Auto-Trade** or **Micro-Trade** in Paper mode when the owner paper worker is ready. Configure equity symbols in Markets and save the master safeguards and engine plan before starting. The first start binds the paper ledger to the verified Public account. Account or credential changes pause execution and require verification and an explicit restart. The worker checks the regular exchange session before processing paper quotes.
 
 ## Free-first intelligence architecture — staged implementation
 

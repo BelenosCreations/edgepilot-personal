@@ -192,12 +192,16 @@ async function loadAutomationStatus(updateFields=false){
    }
    presentMasterLimits();
   }
-  $('automationMasterBadge').textContent=m.emergency?'EMERGENCY':m.enabled?m.mode.toUpperCase():'OFF';
+  const workerStatus=!data.workerConfigured?'Server worker is OFF':
+   data.workerReady?(data.workerMode==='owner_paper'?'Owner paper worker ready':'Server worker ready'):
+    'Server worker heartbeat unavailable or stale';
+  const monitoring=data.workerReady&&m.enabled&&!m.emergency;
+  $('automationMasterBadge').textContent=m.emergency?'EMERGENCY':monitoring?m.mode.toUpperCase():'OFF';
   updateAutomationStartButtons();
   $('automationEmergencyReset').disabled=!m.emergency;
   let heartbeat=m.worker_heartbeat?new Date(m.worker_heartbeat).toLocaleString():'No heartbeat yet';
-  $('automationMasterStatus').textContent=(data.workerConfigured?'Server worker configured':'Server worker is OFF')+
-   ' · '+(m.emergency?'Emergency locked':m.enabled?'Monitor active':'Inactive')+
+  $('automationMasterStatus').textContent=workerStatus+
+   ' · '+(m.emergency?'Emergency locked':monitoring?'Monitor active':'Inactive')+
    ' · Last heartbeat: '+heartbeat+(m.last_error?' · Latest issue: '+m.last_error:'')+
    ' · Live orders disabled. Paper models experimental.';
   renderObservationHealth(data.observationHealth,m);
@@ -209,8 +213,10 @@ async function loadAutomationStatus(updateFields=false){
   $('paperRolling').textContent=money(p.rolling24hRealizedNet);
   renderPaperResults(p,'Updated '+new Date().toLocaleTimeString()+'. Showing up to 50 recent closed trades.');
   for(const [engine,st] of Object.entries(data.engines)){
-    $('automationBadge_'+engine).textContent=st.state.toUpperCase();
-    $('automationReason_'+engine).textContent='Saved mode: '+m.mode.toUpperCase()+' · '+(st.reason||'Engine '+st.state+'.');
+    const waiting=st.state==='running'&&!monitoring;
+    $('automationBadge_'+engine).textContent=waiting?'INACTIVE':st.state.toUpperCase();
+    $('automationReason_'+engine).textContent='Saved mode: '+m.mode.toUpperCase()+' · '+
+      (waiting?workerStatus:(st.reason||'Engine '+st.state+'.'));
     $('automationStats_'+engine).textContent='Simulated completed trades: '+st.completedTrades+
       ' · Open paper positions: '+st.openPositions+' · Realized simulated net: '+money(st.netRealized);
   }
@@ -254,9 +260,14 @@ function updateAutomationStartButtons(){
   const btn=$('automationStart_'+name);
   if(!btn)continue;
   btn.textContent='Start '+(m.mode==='paper'?'Paper':'Observe');
-  btn.disabled=!!m.emergency||automationSnapshot.engines[name].state==='running'||unsaved;
+  const unsupported=(m.mode==='paper'&&name==='fifteen')||
+   (automationSnapshot.workerMode==='owner_paper'&&m.mode!=='paper');
+  btn.disabled=!!m.emergency||automationSnapshot.engines[name].state==='running'||unsaved||
+   !automationSnapshot.workerReady||unsupported;
   btn.title=unsaved?'Unsaved mode change. Save master safeguards before starting.':
-   'Uses saved server mode: '+m.mode.toUpperCase();
+   !automationSnapshot.workerReady?'Worker unavailable. Refresh worker status.':
+   unsupported?'Owner worker supports Auto and Micro stock paper sessions.':
+    'Uses saved server mode: '+m.mode.toUpperCase();
  }
 }
 $('automationMode').addEventListener('change',updateAutomationStartButtons);
