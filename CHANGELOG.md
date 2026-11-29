@@ -1,3 +1,11 @@
+## v0.2.159 — 2026-11-29 America/New_York — Rehearse generation evidence after restart
+
+**Research** — Fresh guarded inventory reports ambiguity for unavailable, invalid, pending or replaced generation evidence. A separate explicit test writer can complete a serialized update after an earlier writer exits.
+
+**Tests** — Twelve Linux cases cover terminal receipts and active checkpoints, preserve earlier record and marker generations, and verify that inventory leaves retained evidence intact. Independent location review still refuses an authentic earlier pin when its stage occupies another holding directory.
+
+**Limits** — Generation markers assume cooperating serialized writers and unique generations. Durable independent custody, coordinated rollback, uncontrolled same-UID changes and power-loss consistency remain unresolved. See [generation evidence after writer exit](PAPER_GENERATION_RESTART_V02159.md).
+
 ## v0.2.158 — 2026-11-19 America/New_York — Rehearse a generation marker for inventory
 
 **Research** — Reproduced a late replacement after record paths pass their final recheck. Added an optional test-only generation observation around inventory for serialized cooperating writers.

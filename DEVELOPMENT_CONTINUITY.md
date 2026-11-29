@@ -5,20 +5,20 @@ Use this section for the next development session. The entries below record prio
 ## Copyable resume instruction
 
 ```text
-EdgePilot Continuity 021
+EdgePilot Continuity 022
 
 Continue EdgePilot development autonomously. Read DEVELOPMENT_CONTINUITY.md on main in BelenosCreations/edgepilot-personal, independently verify the GitHub and Render checkpoint, and follow the next steps and restrictions in that file.
 ```
 
 ## Verification and checkpoint
 
-- Independently verify current GitHub main, merged exact-head PR CI, post-merge main CI, open PRs, exact live Render SHA and separate HTTP health. Resolve v0.2.158 from `development/v0.2.158-inventory-generation`. Any later verified main supersedes this handoff.
-- Independently verified v0.2.157 baseline: PR #185 head `5af0352b99b5339113d975acf813e9cbd58d0c75` passed [Actions #43886731641](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/43886731641). Main `7be7ac4538422890c942828fb3d5d48a4a81bdd5` passed [Actions #43887274684](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/43887274684), matched live Render `dep-dbth98m7bikc7387uo50`, and returned HTTP 200 from `/healthz`. No open PRs.
-- v0.2.158 adds six offline Linux cases demonstrating the late sequential recheck boundary and an optional generation marker for serialized cooperating writers. See [milestone notes](PAPER_INVENTORY_GENERATION_V02158.md).
+- Independently verify current GitHub main, merged exact-head PR CI, post-merge main CI, open PRs, exact live Render SHA and separate HTTP health. Resolve v0.2.159 from `development/v0.2.159-generation-restart`. Any later verified main supersedes this handoff.
+- Independently verified v0.2.158 baseline: PR #186 head `0d3fc08c697a88e690d76bdcbd272435b90249ba` passed [Actions #44527112835](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/44527112835). Main `2db1b60afcef3a4f57d078d3888a7d87117a4275` passed [Actions #44527513528](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/44527513528), matched live Render `dep-dbvf0pqvcj2c73cgfttg`, and returned HTTP 200 from `/healthz`. No open PRs.
+- v0.2.159 adds twelve offline Linux cases for generation evidence after restart, writer exit and a serialized follow-up update. See [milestone notes](PAPER_GENERATION_RESTART_V02159.md).
 
 ## Next safe development batch
 
-1. Rehearse fresh guarded inventory when generation evidence is missing, malformed, odd or replaced with the same bytes. Include writer exit while the generation remains odd and a serialized second writer advancing it after restart. Preserve evidence and require an explicit read-only outcome.
+1. Rehearse two competing synthetic writers using the generation marker without serialization. Demonstrate the stale-observation boundary if one writer publishes an even marker while another is still pending. Evaluate a cooperating writer lock in test fixtures, including process exit and lock release, while preserving both evidence generations.
 2. Maintain the independent tenant archive pin, exact signed receipt/checkpoint custody, read-only recovery, detached paper preflight and session-only source-attributed Public history. Combined full-evidence rollback, uncontrolled same-UID races and cross-resource power-loss consistency remain unresolved.
 3. Use real Public history only for targeted [owner-device acceptance](PAPER_RESTORE_AND_CUSTODY_V02110.md#owner-history-acceptance) under the owner provider-permission assumption. Existing owner snapshot and MSFT quote acceptance remain valid.
 
@@ -30,6 +30,10 @@ Continue EdgePilot development autonomously. Read DEVELOPMENT_CONTINUITY.md on m
 - At the next logical checkpoint, refresh this top section in place. Increment the EdgePilot Continuity sequence at the top of the copy block. Return the short copyable pointer and one or two plain-language sentences. For required user action, give the action instructions first and provide the handoff after it is resolved.
 
 ## Historical checkpoints
+
+## v0.2.158 — 2026-11-19 — Rehearse generation markers
+
+Six offline cases demonstrate a late change after sequential rechecks and an optional generation protocol for serialized cooperating writers. See [generation marker rehearsal](PAPER_INVENTORY_GENERATION_V02158.md).
 
 ## v0.2.157 — 2026-11-16 — Detect changes during fresh pin inventory
 
