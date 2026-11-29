@@ -1,33 +1,67 @@
 # Current EdgePilot development handoff
 
-Use this section for the next development session. The entries below record prior milestones.
+## Active milestone — usable private beta
+
+The owner approved this priority change on November 29, 2026. Complete the normal user flow on two physical Android phones with separate EdgePilot identities and independently owned Public accounts. Every development batch must complete a user action or remove a specific blocker to this milestone.
+
+## Acceptance steps
+
+| User outcome | Required evidence | Current status |
+| --- | --- | --- |
+| Each person signs in to their own EdgePilot account | Two physical phones complete enrollment and sign-in through the intended private beta entry point | Open |
+| Each person connects their own Public account | Each user enters their own secret API key through the app and sees their own account | Open |
+| Portfolios stay isolated | Each phone displays only its user's account, balances and holdings, including after logout and sign-in | Synthetic coverage exists; real acceptance open |
+| Biometric sign-in works | Each physical phone signs out and signs back in with its registered passkey on the intended permanent deployment | One staging-device report exists; permanent two-phone acceptance open |
+| Data survives backend restart | With verified recovery in place, the same identities, connections and passkey registrations remain usable after a controlled restart | Open |
+| A usable beta is delivered | Verified install link or APK, exact host/build, short user instructions and recorded pass or sanitized failure for the flows above | Open |
+
+Keep these steps open until their specific evidence exists. Code, healthy hosting and automated tests support acceptance but do not establish physical-device completion.
+
+## Immediate next development batch
+
+1. Inspect the normal account-screen and Android entry points, current tenant routing and feature configuration, and the permanent tenant/cutover runbooks. Map the shortest existing path from enrollment through an isolated portfolio view on the current paid backend.
+2. Identify the first concrete blocker in that flow, fix it through the normal entry point, and verify the relevant behavior. Preserve owner access and data, encrypted credentials and an independently verified recovery path during any cutover preparation.
+3. Prepare a concrete phone-test flow with the exact build, host and expected screen outcome before requesting device interaction. Complete all independent implementation work first. Record a blocker requiring user action precisely.
+4. Continue against the same acceptance table until the private beta is complete. Then prioritize a complete paper-trading flow, strategy and risk-control validation, and a separately approved live-trading trial, in that order.
+
+The immediate blocker is that the permanent two-user enrollment-to-portfolio flow has not been verified end to end. The next session must identify its first failing or unavailable entry point.
+
+## Progress rules
+
+- Each batch must identify the acceptance step it advances and finish with the user action now working, the evidence, or the specific remaining blocker.
+- Bound reliability work to a demonstrated failure or a concrete requirement for the active milestone. Record additional recovery research in the deferred list.
+- If two consecutive batches produce no visible capability, reassess the approach before doing more work. A new version, test count or additional experiment alone does not count as user progress.
+- Keep this active milestone and its remaining acceptance steps at the top of future handoffs. Do not replace them with another chain of narrow experiments.
+- Work in substantial batches and communicate material outcomes and blockers. Ask for phone interaction only when a specific flow is ready to verify.
+- Run checks appropriate to the actual change and the repository's required CI. Add regression coverage for specific failures. Documentation-only priority updates need no version bump or new synthetic tests.
+- Merge after required CI succeeds for the actual PR head. For deployed application changes, verify merged-main CI, the exact Render commit and HTTP health. Label any unavailable verification explicitly.
+
+## Deferred reliability research
+
+The previously queued competing-writer generation-marker experiment is deferred. Existing notes and tests remain available. Resume that research only if a demonstrated failure or a concrete private-beta requirement makes it necessary. Known combined full-evidence rollback, uncontrolled same-UID races and cross-resource power-loss consistency limits remain recorded.
+
+## Verification and checkpoint
+
+- The application baseline is v0.2.159, merged in PR #187 from head `92a1ebbcd48ddb6bf74b1e5dc53ca6e442a650d5`. PR [Actions #46277957470](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/46277957470) passed.
+- Main `e6061c656dddeec35c6bde37b699bbf6e77ade9c` passed [Actions #46278240496](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/46278240496) and was verified live as Render `dep-dc647abbc2fs73bgp810`, with HTTP 200 from `/healthz`, in the preceding completed development session.
+- This update changes development priorities and acceptance tracking only. Independently verify current main and any subsequent application checkpoint before development. Any later verified main supersedes the baseline above.
+- Local execution is unavailable in the session that prepares this priority update. Do not infer local tests or physical acceptance from this documentation change.
+
+## Restrictions and infrastructure
+
+- Keep production paper fills, live trading, autonomous brokerage orders and bank transfers disabled pending their respective approved implementation and acceptance stages.
+- Preserve accounts, encrypted secrets, owner data, tenant isolation and recovery. Use fabricated observations in synthetic tests. Use actual Public read-only data only within the approved account scope and owner provider-permission assumption.
+- Retain Render service edgepilot-private-h9tl (`srv-dbocnb3m8hqs7386trvg`), its existing Starter plan, 1 GB disk and deployment from main. Add no paid services.
+- Review existing cutover prerequisites against actual evidence before activating permanent multi-user access. Explain any configuration change required for a concrete beta flow, use existing authorization where applicable, and request only genuinely missing authorization.
+- Update project documentation to reflect delivered behavior. Keep change history in CHANGELOG and milestone notes, and keep README focused on the project and usable features.
 
 ## Copyable resume instruction
 
 ```text
-EdgePilot Continuity 022
+EdgePilot Continuity 023
 
-Continue EdgePilot development autonomously. Read DEVELOPMENT_CONTINUITY.md on main in BelenosCreations/edgepilot-personal, independently verify the GitHub and Render checkpoint, and follow the next steps and restrictions in that file.
+Continue EdgePilot development autonomously toward the two-device private beta. Read DEVELOPMENT_CONTINUITY.md on main in BelenosCreations/edgepilot-personal, verify the current checkpoint, and advance the active acceptance steps. Each batch must deliver a working user action or remove a specific beta blocker. Follow the restrictions and progress rules in that file.
 ```
-
-## Verification and checkpoint
-
-- Independently verify current GitHub main, merged exact-head PR CI, post-merge main CI, open PRs, exact live Render SHA and separate HTTP health. Resolve v0.2.159 from `development/v0.2.159-generation-restart`. Any later verified main supersedes this handoff.
-- Independently verified v0.2.158 baseline: PR #186 head `0d3fc08c697a88e690d76bdcbd272435b90249ba` passed [Actions #44527112835](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/44527112835). Main `2db1b60afcef3a4f57d078d3888a7d87117a4275` passed [Actions #44527513528](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/44527513528), matched live Render `dep-dbvf0pqvcj2c73cgfttg`, and returned HTTP 200 from `/healthz`. No open PRs.
-- v0.2.159 adds twelve offline Linux cases for generation evidence after restart, writer exit and a serialized follow-up update. See [milestone notes](PAPER_GENERATION_RESTART_V02159.md).
-
-## Next safe development batch
-
-1. Rehearse two competing synthetic writers using the generation marker without serialization. Demonstrate the stale-observation boundary if one writer publishes an even marker while another is still pending. Evaluate a cooperating writer lock in test fixtures, including process exit and lock release, while preserving both evidence generations.
-2. Maintain the independent tenant archive pin, exact signed receipt/checkpoint custody, read-only recovery, detached paper preflight and session-only source-attributed Public history. Combined full-evidence rollback, uncontrolled same-UID races and cross-resource power-loss consistency remain unresolved.
-3. Use real Public history only for targeted [owner-device acceptance](PAPER_RESTORE_AND_CUSTODY_V02110.md#owner-history-acceptance) under the owner provider-permission assumption. Existing owner snapshot and MSFT quote acceptance remain valid.
-
-## Restrictions and workflow
-
-- Keep production paper fills, live trading, autonomous brokerage orders and bank transfers disabled. Preserve accounts, credentials, encrypted secrets, multi-user architecture, production storage and existing recovery. Use fabricated observations only in synthetic tests.
-- Retain Render service edgepilot-private-h9tl (srv-dbocnb3m8hqs7386trvg), Starter, the existing 1 GB disk and automatic deployment from main. Add no paid services or configuration changes.
-- Work autonomously in substantial batches. Update VERSION, README, CHANGELOG, milestone notes and this handoff. Run focused and full tests. Merge only after exact-head PR CI succeeds, then independently verify merged-main CI, exact Render deploy and health.
-- At the next logical checkpoint, refresh this top section in place. Increment the EdgePilot Continuity sequence at the top of the copy block. Return the short copyable pointer and one or two plain-language sentences. For required user action, give the action instructions first and provide the handoff after it is resolved.
 
 ## Historical checkpoints
 
