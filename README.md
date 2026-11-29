@@ -120,6 +120,8 @@
 
 # EdgePilot
 
+Current backend release **v0.2.160**. See [release history](CHANGELOG.md).
+
 **Android-first trading intelligence, portfolio research, and risk-controlled automation. Public source, private account infrastructure; still in controlled development.**
 
 EdgePilot is a personal trading-intelligence platform designed to bring brokerage visibility, market discovery, historical strategy research, configurable risk limits, and eventually carefully controlled automated execution into one experience. Its principal integration is the [Public](https://public.com/) brokerage API. The application covers stocks and ETFs, investigates prediction-market opportunities, and is being designed with extensibility for additional asset types and strategies.
