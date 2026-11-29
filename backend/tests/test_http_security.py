@@ -159,6 +159,105 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/automation/unknown/start',base_url=self.base_url,
                          headers=headers,json={'confirmation':'START PAPER'}).status_code,400)
 
+    def test_owner_dashboard_paper_results_follow_worker_and_session_controls(self):
+        from datetime import datetime, timedelta, timezone
+        from decimal import Decimal
+        from engine import automation, automation_worker, engine_config, market_snapshot
+
+        login = self.sign_in()
+        self.assertEqual(login.status_code, 200)
+        headers = {**self.origin, 'X-Edge-CSRF': login.get_json()['csrf']}
+
+        def post(path, body):
+            response = self.client.post(path, base_url=self.base_url, headers=headers, json=body)
+            self.assertEqual(response.status_code, 200, response.get_json())
+            return response.get_json()
+
+        def read_status():
+            return self.client.get('/api/automation/status', base_url=self.base_url).get_json()
+
+        account_id = 'synthetic-owner'
+        prices = iter([('100.00', '100.02'), ('100.50', '100.52'),
+                       ('101.00', '101.02'), ('106.00', '106.02')])
+
+        def provider(method, path, body=None):
+            if (method, path) == ('GET', '/userapigateway/trading/account'):
+                return {'accounts': [{'accountId': account_id}]}
+            if (method, path) == ('GET', f'/userapigateway/trading/{account_id}/portfolio/v2'):
+                return {'totalAccountValue': '300.00', 'buyingPower': {'cashOnlyBuyingPower': '300.00'},
+                        'positions': [], 'orders': []}
+            self.assertEqual((method, path), ('POST', f'/userapigateway/marketdata/{account_id}/quotes'))
+            self.assertEqual(body, {'instruments': [{'symbol': 'AAPL', 'type': 'EQUITY'}]})
+            bid, ask = next(prices)
+            stamp = datetime.now(timezone.utc).isoformat()
+            return {'quotes': [{'instrument': body['instruments'][0], 'outcome': 'SUCCESS',
+                                'bid': bid, 'ask': ask, 'bidTimestamp': stamp, 'askTimestamp': stamp}]}
+
+        oldest = datetime.now(timezone.utc) - timedelta(seconds=105)
+        observations = iter(oldest + timedelta(seconds=seconds) for seconds in (0, 60, 121, 122))
+        snapshot = market_snapshot.stock_snapshot
+
+        def capture(call, account, symbol):
+            return snapshot(call, account, symbol, now=next(observations).isoformat())
+
+        with patch.object(self.appmod, 'pub', side_effect=provider) as public, \
+                patch.object(self.appmod, 'discovered_market_candidates', return_value=(['AAPL'], [], 0, 1)), \
+                patch('engine.stock_session.regular_session_state', return_value='OPEN'), \
+                patch.object(market_snapshot, 'stock_snapshot', side_effect=capture), \
+                patch.dict(os.environ, {'EDGE_AUTOMATION_WORKER_ENABLED': 'true'}):
+            post('/api/settings', {'account_id': account_id})
+            dashboard = self.client.get('/api/dashboard', base_url=self.base_url).get_json()
+            self.assertEqual(dashboard['broker']['balance'], '300.00')
+            self.assertFalse(dashboard['liveTradingAvailable'])
+            post('/api/automation/config', {
+                'mode': 'paper', 'risk_level': 'balanced', 'paper_capital': '2000.00',
+                'protected_pct': '50.00', 'profit_lock_pct': '0.00', 'compound_pct': '0.00',
+                'reserve_profit_pct': '0.00',
+            })
+            post('/api/engines/auto/config', {
+                **engine_config.DEFAULTS['auto'], 'stock_market': True,
+                'stock_allocation': '1000.00', 'max_per_trade': '50.00',
+            })
+            self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker')['status'], 'IDLE')
+            start_path = '/api/automation/auto/start'
+            for _ in range(2):
+                post(start_path, {'confirmation': 'START PAPER'})
+            self.assertEqual(sum(event['event'] == 'RUNNING' for event in read_status()['events']), 1)
+
+            for _ in range(3):
+                self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker')['status'], 'OBSERVED')
+            paper = read_status()['paper']
+            position, = paper['openPositions']
+            self.assertEqual(position['symbol'], 'AAPL')
+            self.assertEqual(position['entry_ask'], '101.02')
+            self.assertGreater(Decimal(position['entry_fee']), 0)
+            self.assertLess(Decimal(position['unrealizedNet']), 0)
+            self.assertLessEqual(Decimal(paper['exposure']), Decimal('50.00'))
+            self.assertGreater(Decimal(paper['cashBalance']), Decimal('1000.00'))
+
+            post('/api/automation/auto/pause', {})
+            self.assertEqual(read_status()['engines']['auto']['state'], 'paused')
+            previous_calls = public.call_count
+            self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker')['status'], 'IDLE')
+            self.assertEqual(public.call_count, previous_calls)
+            post(start_path, {'confirmation': 'START PAPER'})
+
+            self.assertEqual(automation_worker.one_cycle(self.appmod, 'test-worker')['status'], 'OBSERVED')
+            post('/api/automation/auto/stop', {})
+            stopped = read_status()
+            self.assertEqual(stopped['engines']['auto']['state'], 'stopped')
+            self.assertFalse(stopped['master']['enabled'])
+            paper = stopped['paper']
+            self.assertEqual(paper['openPositions'], [])
+            trade, = paper['recentTrades']
+            self.assertEqual(trade['exit_bid'], '106.00')
+            self.assertEqual(trade['entry_fee'], position['entry_fee'])
+            self.assertGreater(Decimal(trade['exit_fee']), 0)
+            self.assertGreater(Decimal(trade['realized_net']), 0)
+            expected_cash = Decimal('2000.00') + Decimal(trade['realized_net'])
+            self.assertEqual(paper['cashBalance'], automation.cash(expected_cash))
+            self.assertEqual(paper['equity'], paper['cashBalance'])
+
     def test_emergency_stop_latches_and_reset_never_restarts_engine(self):
         login=self.sign_in()
         headers={**self.origin,'X-Edge-CSRF':login.get_json()['csrf']}

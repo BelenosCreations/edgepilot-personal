@@ -264,6 +264,8 @@ Markets provides configurable discovery across sampled brokerage instruments and
 
 The bottom navigation is designed for an Android phone, with dedicated Overview, Auto-Trade, Micro-Trade, 15-Minute, and More destinations.
 
+**Paper Trading Results** in Overview shows virtual cash and unrealized net alongside open simulated positions and up to 50 recent closed paper trades. Review the simulated entry and exit prices, fees, timestamps and net results. The report remains available after pausing or stopping a session. Virtual cash includes the protected portion, and the paper ledger is separate from Public balances and holdings.
+
 ## Free-first intelligence architecture — staged implementation
 
 EdgePilot's approved three-layer research strategy is designed for the

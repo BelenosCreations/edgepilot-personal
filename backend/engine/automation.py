@@ -200,18 +200,19 @@ def control(path,action,engine=None):
                 if allocation<=0 or dec(c['max_per_trade'])<=0:
                     raise ValueError('Set a positive equity allocation and per-trade limit before paper trading')
             previous=con.execute('SELECT state,reason,session_started_at FROM automation_engines WHERE engine=?',(engine,)).fetchone()
-            open_positions=con.execute("SELECT COUNT(*) AS n FROM paper_positions WHERE engine=? AND status='OPEN'",(engine,)).fetchone()['n']
-            if engine in ('micro','fifteen') and (previous['state']=='stopped' or not previous['session_started_at']) and not open_positions:
-                con.execute('UPDATE automation_engines SET session_started_at=? WHERE engine=?',(now(),engine))
-            if engine=='auto' and previous['state']=='paused' and (
-                    'Engine dollar loss pause' in previous['reason'] or
-                    'stock dollar loss pause' in previous['reason'] or
-                    'profit pause' in previous['reason']):
-                # An explicit operator restart resets only lifetime engine-specific
-                # stops; shared rolling/drawdown protections are never reset.
-                con.execute('UPDATE automation_engines SET risk_reset_at=? WHERE engine=?',(now(),engine))
-            con.execute('UPDATE automation_master SET enabled=1,updated_at=? WHERE id=1',(now(),))
-            _set_engine(con,engine,'running','Observe only' if m['mode']=='observe' else 'Experimental paper simulation; not validated for live orders')
+            if previous['state']!='running':
+                open_positions=con.execute("SELECT COUNT(*) AS n FROM paper_positions WHERE engine=? AND status='OPEN'",(engine,)).fetchone()['n']
+                if engine in ('micro','fifteen') and (previous['state']=='stopped' or not previous['session_started_at']) and not open_positions:
+                    con.execute('UPDATE automation_engines SET session_started_at=? WHERE engine=?',(now(),engine))
+                if engine=='auto' and previous['state']=='paused' and (
+                        'Engine dollar loss pause' in previous['reason'] or
+                        'stock dollar loss pause' in previous['reason'] or
+                        'profit pause' in previous['reason']):
+                    # An explicit operator restart resets only lifetime engine-specific
+                    # stops; shared rolling/drawdown protections are never reset.
+                    con.execute('UPDATE automation_engines SET risk_reset_at=? WHERE engine=?',(now(),engine))
+                con.execute('UPDATE automation_master SET enabled=1,updated_at=? WHERE id=1',(now(),))
+                _set_engine(con,engine,'running','Observe only' if m['mode']=='observe' else 'Experimental paper simulation; not validated for live orders')
         else:
             _set_engine(con,engine,'paused' if action=='pause' else 'stopped','Manually '+action+'d')
             left=con.execute("SELECT COUNT(*) AS n FROM automation_engines WHERE state='running'").fetchone()['n']
@@ -225,8 +226,11 @@ def _pnl(con):
     positions=[dict(r) for r in con.execute(
         "SELECT * FROM paper_positions WHERE status='OPEN' ORDER BY opened_at DESC")]
     exposure=sum((dec(p['entry_ask'])*dec(p['qty'])+dec(p['entry_fee']) for p in positions),Decimal(0))
-    unrealized=sum(((dec(p['last_bid'])-dec(p['entry_ask']))*dec(p['qty'])-dec(p['entry_fee'])
-                    for p in positions),Decimal(0))
+    unrealized=Decimal(0)
+    for position in positions:
+        net=(dec(position['last_bid'])-dec(position['entry_ask']))*dec(position['qty'])-dec(position['entry_fee'])
+        position['unrealizedNet']=cash(net)
+        unrealized+=net
     return realized,unrealized,exposure,positions
 
 
@@ -283,6 +287,7 @@ def _performance(con):
 
 def status(path):
     with db(path) as con:
+        con.execute('BEGIN')
         m=dict(con.execute('SELECT * FROM automation_master WHERE id=1').fetchone())
         eng={r['engine']:{k:r[k] for k in ('state','reason','updated_at','last_signal_at','session_started_at','risk_reset_at')}
              for r in con.execute('SELECT * FROM automation_engines')}
@@ -313,7 +318,8 @@ def status(path):
                        'paperWorkerExperimental':True},
             'riskProfile':LEVELS[m['risk_level']],
             'engines':eng,'paper':{
-                'capital':cash(capital),'equity':cash(equity),'realizedNet':cash(realized),
+                'capital':cash(capital),'cashBalance':cash(capital+realized-exposure),
+                'equity':cash(equity),'realizedNet':cash(realized),
                 'unrealizedNet':cash(unrealized),'exposure':cash(exposure),'peakEquity':cash(max(dec(peak),capital)),
                 'rolling24hRealizedNet':cash(rolling),'openPositions':positions,
                 'recentTrades':closed},
