@@ -141,6 +141,43 @@ function renderObservationHealth(report,master){
  $('observationIssue').classList.toggle('hidden',!issue);
  $('observationIssue').textContent=issue?'Latest scan warning: '+issue:'';
 }
+function renderPaperResults(paper, message){
+ $('paperCash').textContent=paper?.cashBalance==null?'—':money(paper.cashBalance);
+ $('paperUnrealized').textContent=paper?.unrealizedNet==null?'—':money(paper.unrealizedNet);
+ $('paperReportStatus').textContent=message;
+ for(const [id,trades,closed] of [
+  ['paperOpenPositions',paper?.openPositions,false],
+  ['paperClosedTrades',paper?.recentTrades,true]
+ ]){
+  const list=$(id);
+  list.replaceChildren();
+  if(!trades)continue;
+  if(!trades.length){
+   list.textContent=closed?'No closed paper trades.':'No open paper positions.';
+   continue;
+  }
+  for(const trade of trades){
+   const row=document.createElement('div');
+   row.className='log';
+   const name=document.createElement('strong');
+   name.textContent=trade.symbol+' · '+trade.engine.toUpperCase()+' · '+trade.qty+' shares';
+   const details=document.createElement('div');
+   details.textContent=closed
+    ? 'Entry '+money(trade.entry_ask)+' · Exit '+money(trade.exit_bid)+
+      ' · Entry fee '+money(trade.entry_fee)+' · Exit fee '+money(trade.exit_fee)+
+      ' · Realized net '+money(trade.realized_net)
+    : 'Entry '+money(trade.entry_ask)+' · Last bid '+money(trade.last_bid)+
+      ' · Entry fee '+money(trade.entry_fee)+' · Unrealized net '+money(trade.unrealizedNet);
+   const timing=document.createElement('div');
+   timing.className='muted';
+   timing.textContent='Opened '+new Date(trade.opened_at).toLocaleString()+
+    (closed?' · Closed '+new Date(trade.closed_at).toLocaleString()+
+    (trade.close_reason?' · '+trade.close_reason:''):'');
+   row.append(name,details,timing);
+   list.append(row);
+  }
+ }
+}
 async function loadAutomationStatus(updateFields=false){
  if(!authenticated)return;
  try{
@@ -170,6 +207,7 @@ async function loadAutomationStatus(updateFields=false){
   $('paperNet').textContent=money(p.realizedNet);
   $('paperExposure').textContent=money(p.exposure);
   $('paperRolling').textContent=money(p.rolling24hRealizedNet);
+  renderPaperResults(p,'Updated '+new Date().toLocaleTimeString()+'. Showing up to 50 recent closed trades.');
   for(const [engine,st] of Object.entries(data.engines)){
     $('automationBadge_'+engine).textContent=st.state.toUpperCase();
     $('automationReason_'+engine).textContent='Saved mode: '+m.mode.toUpperCase()+' · '+(st.reason||'Engine '+st.state+'.');
@@ -195,7 +233,7 @@ async function loadAutomationStatus(updateFields=false){
     const line=document.createElement('div');line.className='log';
     line.textContent=x.ts.slice(0,19)+' · '+(x.engine||'GLOBAL')+' · '+x.event+' · '+x.details;events.append(line);
   }
- }catch(e){$('automationMasterStatus').textContent='Automation controller unavailable: '+e.message;$('observationHealthStatus').textContent='Observation diagnostics unavailable: '+e.message;}
+ }catch(e){$('automationMasterStatus').textContent='Automation controller unavailable: '+e.message;$('observationHealthStatus').textContent='Observation diagnostics unavailable: '+e.message;if(authenticated)renderPaperResults(null,'Paper results unavailable. Refresh to retry.');}
 }
 async function saveAutomationMaster(){
  const body={
@@ -266,7 +304,7 @@ async function api(path,method='GET',data){
  return j;
 }
 function alertError(e){alert(e.message||String(e));}
-function clearLogin(){authenticated=false;csrf='';snap=null;$('auth').value='';if($('publicApiSecret'))$('publicApiSecret').value='';$('setup').classList.remove('hidden');$('mode').textContent='DISCONNECTED';}
+function clearLogin(){authenticated=false;csrf='';snap=null;automationSnapshot=null;renderPaperResults(null,'Sign in to see paper results.');$('auth').value='';if($('publicApiSecret'))$('publicApiSecret').value='';$('setup').classList.remove('hidden');$('mode').textContent='DISCONNECTED';}
 function signedIn(csrfToken){base=location.origin;csrf=csrfToken;authenticated=true;$('auth').value='';$('setup').classList.add('hidden');$('mode').textContent='SECURE SESSION';}
 async function connect(){
  const requested=$('url').value.replace(/\/$/,'');

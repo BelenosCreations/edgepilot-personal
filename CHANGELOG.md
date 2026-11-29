@@ -1,3 +1,9 @@
+## v0.2.160 — 2026-11-29 America/New_York — Review owner paper results
+
+The Android dashboard Overview shows virtual cash, unrealized net, open simulated positions, and the last 50 closed paper trades. Entries and exits show simulated prices, fees and net results. Repeating Start on a running engine leaves its session and start history intact.
+
+The local owner flow uses fabricated Public responses through the normal authenticated routes and paper worker. It verifies account selection, dashboard data, a simulated entry and exit, the per-trade budget, pause, stop and review. Production paper activation and physical-phone acceptance remain pending.
+
 ## v0.2.159 — 2026-11-29 America/New_York — Rehearse generation evidence after restart
 
 **Research** — Fresh guarded inventory reports ambiguity for unavailable, invalid, pending or replaced generation evidence. A separate explicit test writer can complete a serialized update after an earlier writer exits.

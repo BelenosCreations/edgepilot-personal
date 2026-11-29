@@ -120,6 +120,8 @@
 
 # EdgePilot
 
+Current backend release **v0.2.160**. See [release history](CHANGELOG.md).
+
 **Android-first trading intelligence, portfolio research, and risk-controlled automation. Public source, private account infrastructure; still in controlled development.**
 
 EdgePilot is a personal trading-intelligence platform designed to bring brokerage visibility, market discovery, historical strategy research, configurable risk limits, and eventually carefully controlled automated execution into one experience. Its principal integration is the [Public](https://public.com/) brokerage API. The application covers stocks and ETFs, investigates prediction-market opportunities, and is being designed with extensibility for additional asset types and strategies.
@@ -263,6 +265,8 @@ Supporting sections include **Markets**, **AI research**, **Funds & Transfers**,
 Markets provides configurable discovery across sampled brokerage instruments and user watchlists, quote-quality research, historical strategy studies, and walk-forward validation. Funds & Transfers is informational: money movement must still be performed through the brokerage's own supported channels. Settings covers connection management, account choice, risk parameters, appearance, and optional integrations.
 
 The bottom navigation is designed for an Android phone, with dedicated Overview, Auto-Trade, Micro-Trade, 15-Minute, and More destinations.
+
+**Paper Trading Results** in Overview shows virtual cash and unrealized net alongside open simulated positions and up to 50 recent closed paper trades. Review the simulated entry and exit prices, fees, timestamps and net results. The report remains available after pausing or stopping a session. Virtual cash includes the protected portion, and the paper ledger is separate from Public balances and holdings.
 
 ## Free-first intelligence architecture — staged implementation
 
