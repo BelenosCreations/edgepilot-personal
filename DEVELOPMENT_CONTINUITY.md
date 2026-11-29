@@ -1,33 +1,75 @@
 # Current EdgePilot development handoff
 
-Use this section for the next development session. The entries below record prior milestones.
+## Active priority — full owner functionality
+
+On November 29, 2026, the owner approved outcome-driven development and clarified that full functionality for their own account takes priority over additional-user access. Complete the approved personal EdgePilot experience through its normal Android entry points. Each batch must deliver a working owner action or remove a specific blocker to that goal.
+
+## Delivery order and acceptance
+
+| Priority | Owner outcome | Required evidence | Current status |
+| --- | --- | --- | --- |
+| 1 | Reliable personal app access and Public connection | Owner can open the intended Android build, sign in, select their Public account, refresh account data and reconnect after an expired session | Earlier legacy login and owner data checks exist; current complete flow needs verification |
+| 2 | Useful dashboard and research | Correct balances, holdings, account history, source-labelled quotes and price history; usable refresh, loading and error states; approved research and settings work through the interface | Components exist; end-to-end owner acceptance remains open |
+| 3 | Complete paper-trading flow | Owner configures an approved strategy and risk limits, starts a paper session, sees simulated entries/exits, positions, cash, fees and P&L, then pauses/stops and reviews the session | Simulation and offline accounting components exist; integration and acceptance remain open |
+| 4 | Effective risk and balance controls | Protected balance, per-trade limits, historical loss stop and duplicate-request handling operate through the paper flow; outside account changes receive the intended review/reconciliation | Offline coverage exists; integrated owner acceptance remains open |
+| 5 | Reliable daily use | Owner settings and records survive restart, recovery is verified, failures produce useful status, and biometric login is completed on the owner's device where needed | Permanent owner-device acceptance remains open |
+| 6 | Approved live-trading functionality | After the complete paper flow passes, review live implementation and existing authorization, then perform only the specifically authorized constrained trial with verified order reconciliation, pause/stop and risk controls | Disabled; further implementation, validation and applicable authorization required |
+
+Keep acceptance open until the specific user flow and its evidence exist. Code, deployment health and automated tests support acceptance. Record owner-device reports separately from independently verified behavior.
+
+The broader product goal includes the already approved strategy, micro-session and continuous-mode behavior. Trace those requirements to functioning owner flows. Existing research and optional AI features should have honest capability states and working entry points. Prioritize the core owner account, paper execution and risk controls first.
+
+## Immediate next development batch
+
+1. Verify current main and deployed checkpoint. Trace the existing owner's normal Android flow from sign-in and Public account selection through dashboard and paper-session controls.
+2. Identify the first missing or failing owner action that prevents a complete paper session. Inspect the actual UI, routes, worker configuration, ledger and risk-gate integration before adding modules.
+3. Complete the smallest coherent end-to-end owner flow using existing components. Verify it through its normal entry points and add regression coverage only for concrete failures or necessary integration boundaries.
+4. Prepare a precise owner-phone test with the exact build/host and expected screen outcome once that flow is ready. Finish independent implementation work before requesting device interaction.
+5. Keep advancing the delivery table until the owner has a functioning personal app. Additional-user onboarding and two-independent-account acceptance follow the owner functionality milestone.
+
+The immediate blocker is the unverified integration from the owner's paper-session controls through execution, accounting, risk enforcement and visible results. Identify the first actual failing or unavailable entry point and resolve it.
+
+## Progress rules
+
+- Each batch identifies the delivery-table outcome it advances and finishes with the owner action now working, its evidence, or the specific remaining blocker.
+- Bound reliability work to a demonstrated failure or a concrete requirement for the active owner flow. Record other hardening in the deferred list.
+- After two consecutive batches with no visible capability, reassess the approach before continuing. Versions, test counts and additional experiments alone do not establish user progress.
+- Keep owner functionality and its remaining acceptance steps at the top of future handoffs. Carry the same outcomes forward until complete.
+- Work in substantial batches and communicate material outcomes and blockers. Request phone interaction only for a concrete flow ready to verify.
+- Run checks appropriate to the change and the repository's required CI. Documentation-only priority updates need no version bump or new synthetic tests.
+- Merge after required CI succeeds for the actual PR head. For deployed application changes, verify merged-main CI, the exact Render commit and HTTP health. Label unavailable verification explicitly.
+- Use existing authorization and approved requirements. Ask only for genuinely missing decisions, paid resources or actions that require specific authorization.
+
+## Deferred work
+
+Additional-user enrollment, two-phone multi-account acceptance and commercial distribution follow full owner functionality. Preserve the existing tenant architecture and account isolation as development continues.
+
+The competing-writer generation-marker experiment is deferred. Existing tests and notes remain available. Resume that research only for a demonstrated failure or concrete requirement affecting the owner flow. Known full-evidence rollback, uncontrolled same-UID races and cross-resource power-loss limits remain recorded.
+
+## Verification and checkpoint
+
+- The application baseline is v0.2.159, PR #187 head `92a1ebbcd48ddb6bf74b1e5dc53ca6e442a650d5`, with passed [Actions #46277957470](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/46277957470).
+- Main `e6061c656dddeec35c6bde37b699bbf6e77ade9c` passed [Actions #46278240496](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/46278240496) and was verified live as Render `dep-dc647abbc2fs73bgp810`, with HTTP 200 from `/healthz`, in the preceding completed development session.
+- This update changes priorities and acceptance tracking only. Independently verify current main and any later application checkpoint before development. A later verified main supersedes the baseline above.
+- No local tests or physical-device acceptance are claimed by this documentation update.
+
+## Restrictions and infrastructure
+
+- Live orders and autonomous real brokerage execution remain disabled until their implementation and paper validation are complete and the applicable constrained trial is authorized. Review prior authorization before requesting it again.
+- Bank deposits and withdrawals require explicit approval.
+- Production paper activation must follow integration, relevant test evidence and verified account scope. Document the actual requirement blocking activation; resolve it directly instead of creating another open-ended research prerequisite.
+- Preserve owner accounts, data, encrypted credentials, tenant isolation and verified recovery. Use fabricated observations in synthetic tests. Use actual Public data only within the approved account scope and owner provider-permission assumption.
+- Retain Render service edgepilot-private-h9tl (`srv-dbocnb3m8hqs7386trvg`), its existing Starter plan, 1 GB disk and deployment from main. Add no paid services.
+- Make configuration changes only for a concrete authorized owner flow, with recovery and verification appropriate to that change.
+- Keep README focused on the project and usable features. Put change history in CHANGELOG and milestone notes.
 
 ## Copyable resume instruction
 
 ```text
-EdgePilot Continuity 022
+EdgePilot Continuity 023
 
-Continue EdgePilot development autonomously. Read DEVELOPMENT_CONTINUITY.md on main in BelenosCreations/edgepilot-personal, independently verify the GitHub and Render checkpoint, and follow the next steps and restrictions in that file.
+Continue EdgePilot development autonomously toward full functionality for the owner's account. Read DEVELOPMENT_CONTINUITY.md on main in BelenosCreations/edgepilot-personal, verify the current checkpoint, and advance the active owner acceptance steps. Prioritize a complete dashboard-to-paper-trading flow and effective risk controls. Defer additional-user rollout. Each batch must deliver a working owner action or remove a specific blocker. Follow the restrictions and progress rules in that file.
 ```
-
-## Verification and checkpoint
-
-- Independently verify current GitHub main, merged exact-head PR CI, post-merge main CI, open PRs, exact live Render SHA and separate HTTP health. Resolve v0.2.159 from `development/v0.2.159-generation-restart`. Any later verified main supersedes this handoff.
-- Independently verified v0.2.158 baseline: PR #186 head `0d3fc08c697a88e690d76bdcbd272435b90249ba` passed [Actions #44527112835](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/44527112835). Main `2db1b60afcef3a4f57d078d3888a7d87117a4275` passed [Actions #44527513528](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/44527513528), matched live Render `dep-dbvf0pqvcj2c73cgfttg`, and returned HTTP 200 from `/healthz`. No open PRs.
-- v0.2.159 adds twelve offline Linux cases for generation evidence after restart, writer exit and a serialized follow-up update. See [milestone notes](PAPER_GENERATION_RESTART_V02159.md).
-
-## Next safe development batch
-
-1. Rehearse two competing synthetic writers using the generation marker without serialization. Demonstrate the stale-observation boundary if one writer publishes an even marker while another is still pending. Evaluate a cooperating writer lock in test fixtures, including process exit and lock release, while preserving both evidence generations.
-2. Maintain the independent tenant archive pin, exact signed receipt/checkpoint custody, read-only recovery, detached paper preflight and session-only source-attributed Public history. Combined full-evidence rollback, uncontrolled same-UID races and cross-resource power-loss consistency remain unresolved.
-3. Use real Public history only for targeted [owner-device acceptance](PAPER_RESTORE_AND_CUSTODY_V02110.md#owner-history-acceptance) under the owner provider-permission assumption. Existing owner snapshot and MSFT quote acceptance remain valid.
-
-## Restrictions and workflow
-
-- Keep production paper fills, live trading, autonomous brokerage orders and bank transfers disabled. Preserve accounts, credentials, encrypted secrets, multi-user architecture, production storage and existing recovery. Use fabricated observations only in synthetic tests.
-- Retain Render service edgepilot-private-h9tl (srv-dbocnb3m8hqs7386trvg), Starter, the existing 1 GB disk and automatic deployment from main. Add no paid services or configuration changes.
-- Work autonomously in substantial batches. Update VERSION, README, CHANGELOG, milestone notes and this handoff. Run focused and full tests. Merge only after exact-head PR CI succeeds, then independently verify merged-main CI, exact Render deploy and health.
-- At the next logical checkpoint, refresh this top section in place. Increment the EdgePilot Continuity sequence at the top of the copy block. Return the short copyable pointer and one or two plain-language sentences. For required user action, give the action instructions first and provide the handoff after it is resolved.
 
 ## Historical checkpoints
 
