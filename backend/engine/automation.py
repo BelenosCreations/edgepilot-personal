@@ -94,7 +94,10 @@ def setup(path):
             id INTEGER PRIMARY KEY CHECK(id=1), peak_equity TEXT NOT NULL)''')
         con.execute("INSERT OR IGNORE INTO automation_highwater(id,peak_equity) VALUES(1,'0.00')")
         con.execute('''CREATE TABLE IF NOT EXISTS owner_paper_scope(
-            id INTEGER PRIMARY KEY CHECK(id=1), account_id TEXT NOT NULL)''')
+            id INTEGER PRIMARY KEY CHECK(id=1), account_id TEXT NOT NULL,
+            prior_quote_id INTEGER NOT NULL DEFAULT 0)''')
+        if 'prior_quote_id' not in {row['name'] for row in con.execute('PRAGMA table_info(owner_paper_scope)')}:
+            con.execute('ALTER TABLE owner_paper_scope ADD COLUMN prior_quote_id INTEGER NOT NULL DEFAULT 0')
         con.execute('''CREATE TABLE IF NOT EXISTS automation_worker_lease(
             id INTEGER PRIMARY KEY CHECK(id=1), worker_id TEXT NOT NULL, expires_at TEXT NOT NULL)''')
 
@@ -218,9 +221,9 @@ def control(path,action,engine=None,*,owner_account=None):
                 if not scope:
                     if con.execute('SELECT 1 FROM paper_positions LIMIT 1').fetchone():
                         raise ValueError('Existing paper trades require an account review before activation')
-                    con.execute('INSERT INTO owner_paper_scope VALUES(1,?)',(owner_account,))
-                    # Legacy Observe quotes have no account provenance.
-                    con.execute('DELETE FROM automation_quotes')
+                    # Keep legacy observations for review without using them in the new account.
+                    con.execute('''INSERT INTO owner_paper_scope(id,account_id,prior_quote_id)
+                        SELECT 1,?,COALESCE(MAX(id),0) FROM automation_quotes''',(owner_account,))
             previous=con.execute('SELECT state,reason,session_started_at FROM automation_engines WHERE engine=?',(engine,)).fetchone()
             if previous['state']!='running':
                 open_positions=con.execute("SELECT COUNT(*) AS n FROM paper_positions WHERE engine=? AND status='OPEN'",(engine,)).fetchone()['n']
@@ -407,7 +410,7 @@ def process_quote(path,engine,quote,commission_bps='10',*,owner_cycle=None):
         con.execute('BEGIN IMMEDIATE')
         m=con.execute('SELECT * FROM automation_master WHERE id=1').fetchone()
         e=con.execute('SELECT * FROM automation_engines WHERE engine=?',(engine,)).fetchone()
-        scope=con.execute('SELECT account_id FROM owner_paper_scope WHERE id=1').fetchone()
+        scope=con.execute('SELECT account_id,prior_quote_id FROM owner_paper_scope WHERE id=1').fetchone()
         if scope and owner_cycle is None:
             return {'action':'SKIP','reason':'Paper ledger requires the owner paper worker'}
         if owner_cycle is not None:
@@ -428,13 +431,14 @@ def process_quote(path,engine,quote,commission_bps='10',*,owner_cycle=None):
                 raise ValueError('Equity market calendar unavailable; paper fills blocked')
             if session!='OPEN':
                 return {'action':'MARKET_CLOSED','reason':'NYSE regular session closed; paper fills skipped'}
+        prior_quote_id=scope['prior_quote_id'] if scope else 0
         captured=quote['capturedAt']
         con.execute('''INSERT INTO automation_quotes(engine,symbol,asset_class,captured_at,bid,ask,provider_timestamp)
                        VALUES(?,?,'stock',?,?,?,?)''',
                     (engine,symbol,captured,cash(bid),cash(ask),str(quote.get('bidTimestamp') or captured)[:60]))
         con.execute('''DELETE FROM automation_quotes WHERE id IN (
-            SELECT id FROM automation_quotes WHERE engine=? AND symbol=? ORDER BY id DESC LIMIT -1 OFFSET 16)''',
-                    (engine,symbol))
+            SELECT id FROM automation_quotes WHERE engine=? AND symbol=? AND id>?
+            ORDER BY id DESC LIMIT -1 OFFSET 16)''',(engine,symbol,prior_quote_id))
         if m['mode']=='observe':return {'action':'OBSERVE','symbol':symbol,'bid':cash(bid),'ask':cash(ask)}
         cfg=engine_config.read(path,engine)['config']
         capital=dec(m['paper_capital'])
@@ -523,7 +527,8 @@ def process_quote(path,engine,quote,commission_bps='10',*,owner_cycle=None):
             return {'action':'SKIP','reason':'Stocks disabled or allocation not configured'}
         # A paper strategy uses three temporally separated *observed* quotes.
         history=[dict(r) for r in con.execute(
-            'SELECT captured_at,bid,ask FROM automation_quotes WHERE engine=? AND symbol=? ORDER BY id DESC LIMIT 3',(engine,symbol))]
+            '''SELECT captured_at,bid,ask FROM automation_quotes WHERE engine=? AND symbol=? AND id>?
+               ORDER BY id DESC LIMIT 3''',(engine,symbol,prior_quote_id))]
         if len(history)<3:return {'action':'OBSERVE','reason':'Collecting three fresh quotes'}
         dates=[datetime.fromisoformat(r['captured_at'].replace('Z','+00:00')) for r in history]
         if (dates[0]-dates[-1]).total_seconds()<120 or (dates[0]-dates[-1]).total_seconds()>1800:
