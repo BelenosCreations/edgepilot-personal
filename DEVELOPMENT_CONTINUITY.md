@@ -1,66 +1,74 @@
 # Current EdgePilot development handoff
 
-## Active milestone — usable private beta
+## Active priority — full owner functionality
 
-The owner approved this priority change on November 29, 2026. Complete the normal user flow on two physical Android phones with separate EdgePilot identities and independently owned Public accounts. Every development batch must complete a user action or remove a specific blocker to this milestone.
+On November 29, 2026, the owner approved outcome-driven development and clarified that full functionality for their own account takes priority over additional-user access. Complete the approved personal EdgePilot experience through its normal Android entry points. Each batch must deliver a working owner action or remove a specific blocker to that goal.
 
-## Acceptance steps
+## Delivery order and acceptance
 
-| User outcome | Required evidence | Current status |
-| --- | --- | --- |
-| Each person signs in to their own EdgePilot account | Two physical phones complete enrollment and sign-in through the intended private beta entry point | Open |
-| Each person connects their own Public account | Each user enters their own secret API key through the app and sees their own account | Open |
-| Portfolios stay isolated | Each phone displays only its user's account, balances and holdings, including after logout and sign-in | Synthetic coverage exists; real acceptance open |
-| Biometric sign-in works | Each physical phone signs out and signs back in with its registered passkey on the intended permanent deployment | One staging-device report exists; permanent two-phone acceptance open |
-| Data survives backend restart | With verified recovery in place, the same identities, connections and passkey registrations remain usable after a controlled restart | Open |
-| A usable beta is delivered | Verified install link or APK, exact host/build, short user instructions and recorded pass or sanitized failure for the flows above | Open |
+| Priority | Owner outcome | Required evidence | Current status |
+| --- | --- | --- | --- |
+| 1 | Reliable personal app access and Public connection | Owner can open the intended Android build, sign in, select their Public account, refresh account data and reconnect after an expired session | Earlier legacy login and owner data checks exist; current complete flow needs verification |
+| 2 | Useful dashboard and research | Correct balances, holdings, account history, source-labelled quotes and price history; usable refresh, loading and error states; approved research and settings work through the interface | Components exist; end-to-end owner acceptance remains open |
+| 3 | Complete paper-trading flow | Owner configures an approved strategy and risk limits, starts a paper session, sees simulated entries/exits, positions, cash, fees and P&L, then pauses/stops and reviews the session | Simulation and offline accounting components exist; integration and acceptance remain open |
+| 4 | Effective risk and balance controls | Protected balance, per-trade limits, historical loss stop and duplicate-request handling operate through the paper flow; outside account changes receive the intended review/reconciliation | Offline coverage exists; integrated owner acceptance remains open |
+| 5 | Reliable daily use | Owner settings and records survive restart, recovery is verified, failures produce useful status, and biometric login is completed on the owner's device where needed | Permanent owner-device acceptance remains open |
+| 6 | Approved live-trading functionality | After the complete paper flow passes, review live implementation and existing authorization, then perform only the specifically authorized constrained trial with verified order reconciliation, pause/stop and risk controls | Disabled; further implementation, validation and applicable authorization required |
 
-Keep these steps open until their specific evidence exists. Code, healthy hosting and automated tests support acceptance but do not establish physical-device completion.
+Keep acceptance open until the specific user flow and its evidence exist. Code, deployment health and automated tests support acceptance. Record owner-device reports separately from independently verified behavior.
+
+The broader product goal includes the already approved strategy, micro-session and continuous-mode behavior. Trace those requirements to functioning owner flows. Existing research and optional AI features should have honest capability states and working entry points. Prioritize the core owner account, paper execution and risk controls first.
 
 ## Immediate next development batch
 
-1. Inspect the normal account-screen and Android entry points, current tenant routing and feature configuration, and the permanent tenant/cutover runbooks. Map the shortest existing path from enrollment through an isolated portfolio view on the current paid backend.
-2. Identify the first concrete blocker in that flow, fix it through the normal entry point, and verify the relevant behavior. Preserve owner access and data, encrypted credentials and an independently verified recovery path during any cutover preparation.
-3. Prepare a concrete phone-test flow with the exact build, host and expected screen outcome before requesting device interaction. Complete all independent implementation work first. Record a blocker requiring user action precisely.
-4. Continue against the same acceptance table until the private beta is complete. Then prioritize a complete paper-trading flow, strategy and risk-control validation, and a separately approved live-trading trial, in that order.
+1. Verify current main and deployed checkpoint. Trace the existing owner's normal Android flow from sign-in and Public account selection through dashboard and paper-session controls.
+2. Identify the first missing or failing owner action that prevents a complete paper session. Inspect the actual UI, routes, worker configuration, ledger and risk-gate integration before adding modules.
+3. Complete the smallest coherent end-to-end owner flow using existing components. Verify it through its normal entry points and add regression coverage only for concrete failures or necessary integration boundaries.
+4. Prepare a precise owner-phone test with the exact build/host and expected screen outcome once that flow is ready. Finish independent implementation work before requesting device interaction.
+5. Keep advancing the delivery table until the owner has a functioning personal app. Additional-user onboarding and two-independent-account acceptance follow the owner functionality milestone.
 
-The immediate blocker is that the permanent two-user enrollment-to-portfolio flow has not been verified end to end. The next session must identify its first failing or unavailable entry point.
+The immediate blocker is the unverified integration from the owner's paper-session controls through execution, accounting, risk enforcement and visible results. Identify the first actual failing or unavailable entry point and resolve it.
 
 ## Progress rules
 
-- Each batch must identify the acceptance step it advances and finish with the user action now working, the evidence, or the specific remaining blocker.
-- Bound reliability work to a demonstrated failure or a concrete requirement for the active milestone. Record additional recovery research in the deferred list.
-- If two consecutive batches produce no visible capability, reassess the approach before doing more work. A new version, test count or additional experiment alone does not count as user progress.
-- Keep this active milestone and its remaining acceptance steps at the top of future handoffs. Do not replace them with another chain of narrow experiments.
-- Work in substantial batches and communicate material outcomes and blockers. Ask for phone interaction only when a specific flow is ready to verify.
-- Run checks appropriate to the actual change and the repository's required CI. Add regression coverage for specific failures. Documentation-only priority updates need no version bump or new synthetic tests.
-- Merge after required CI succeeds for the actual PR head. For deployed application changes, verify merged-main CI, the exact Render commit and HTTP health. Label any unavailable verification explicitly.
+- Each batch identifies the delivery-table outcome it advances and finishes with the owner action now working, its evidence, or the specific remaining blocker.
+- Bound reliability work to a demonstrated failure or a concrete requirement for the active owner flow. Record other hardening in the deferred list.
+- After two consecutive batches with no visible capability, reassess the approach before continuing. Versions, test counts and additional experiments alone do not establish user progress.
+- Keep owner functionality and its remaining acceptance steps at the top of future handoffs. Carry the same outcomes forward until complete.
+- Work in substantial batches and communicate material outcomes and blockers. Request phone interaction only for a concrete flow ready to verify.
+- Run checks appropriate to the change and the repository's required CI. Documentation-only priority updates need no version bump or new synthetic tests.
+- Merge after required CI succeeds for the actual PR head. For deployed application changes, verify merged-main CI, the exact Render commit and HTTP health. Label unavailable verification explicitly.
+- Use existing authorization and approved requirements. Ask only for genuinely missing decisions, paid resources or actions that require specific authorization.
 
-## Deferred reliability research
+## Deferred work
 
-The previously queued competing-writer generation-marker experiment is deferred. Existing notes and tests remain available. Resume that research only if a demonstrated failure or a concrete private-beta requirement makes it necessary. Known combined full-evidence rollback, uncontrolled same-UID races and cross-resource power-loss consistency limits remain recorded.
+Additional-user enrollment, two-phone multi-account acceptance and commercial distribution follow full owner functionality. Preserve the existing tenant architecture and account isolation as development continues.
+
+The competing-writer generation-marker experiment is deferred. Existing tests and notes remain available. Resume that research only for a demonstrated failure or concrete requirement affecting the owner flow. Known full-evidence rollback, uncontrolled same-UID races and cross-resource power-loss limits remain recorded.
 
 ## Verification and checkpoint
 
-- The application baseline is v0.2.159, merged in PR #187 from head `92a1ebbcd48ddb6bf74b1e5dc53ca6e442a650d5`. PR [Actions #46277957470](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/46277957470) passed.
+- The application baseline is v0.2.159, PR #187 head `92a1ebbcd48ddb6bf74b1e5dc53ca6e442a650d5`, with passed [Actions #46277957470](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/46277957470).
 - Main `e6061c656dddeec35c6bde37b699bbf6e77ade9c` passed [Actions #46278240496](https://github.com/BelenosCreations/edgepilot-personal/actions/runs/46278240496) and was verified live as Render `dep-dc647abbc2fs73bgp810`, with HTTP 200 from `/healthz`, in the preceding completed development session.
-- This update changes development priorities and acceptance tracking only. Independently verify current main and any subsequent application checkpoint before development. Any later verified main supersedes the baseline above.
-- Local execution is unavailable in the session that prepares this priority update. Do not infer local tests or physical acceptance from this documentation change.
+- This update changes priorities and acceptance tracking only. Independently verify current main and any later application checkpoint before development. A later verified main supersedes the baseline above.
+- No local tests or physical-device acceptance are claimed by this documentation update.
 
 ## Restrictions and infrastructure
 
-- Keep production paper fills, live trading, autonomous brokerage orders and bank transfers disabled pending their respective approved implementation and acceptance stages.
-- Preserve accounts, encrypted secrets, owner data, tenant isolation and recovery. Use fabricated observations in synthetic tests. Use actual Public read-only data only within the approved account scope and owner provider-permission assumption.
+- Live orders and autonomous real brokerage execution remain disabled until their implementation and paper validation are complete and the applicable constrained trial is authorized. Review prior authorization before requesting it again.
+- Bank deposits and withdrawals require explicit approval.
+- Production paper activation must follow integration, relevant test evidence and verified account scope. Document the actual requirement blocking activation; resolve it directly instead of creating another open-ended research prerequisite.
+- Preserve owner accounts, data, encrypted credentials, tenant isolation and verified recovery. Use fabricated observations in synthetic tests. Use actual Public data only within the approved account scope and owner provider-permission assumption.
 - Retain Render service edgepilot-private-h9tl (`srv-dbocnb3m8hqs7386trvg`), its existing Starter plan, 1 GB disk and deployment from main. Add no paid services.
-- Review existing cutover prerequisites against actual evidence before activating permanent multi-user access. Explain any configuration change required for a concrete beta flow, use existing authorization where applicable, and request only genuinely missing authorization.
-- Update project documentation to reflect delivered behavior. Keep change history in CHANGELOG and milestone notes, and keep README focused on the project and usable features.
+- Make configuration changes only for a concrete authorized owner flow, with recovery and verification appropriate to that change.
+- Keep README focused on the project and usable features. Put change history in CHANGELOG and milestone notes.
 
 ## Copyable resume instruction
 
 ```text
 EdgePilot Continuity 023
 
-Continue EdgePilot development autonomously toward the two-device private beta. Read DEVELOPMENT_CONTINUITY.md on main in BelenosCreations/edgepilot-personal, verify the current checkpoint, and advance the active acceptance steps. Each batch must deliver a working user action or remove a specific beta blocker. Follow the restrictions and progress rules in that file.
+Continue EdgePilot development autonomously toward full functionality for the owner's account. Read DEVELOPMENT_CONTINUITY.md on main in BelenosCreations/edgepilot-personal, verify the current checkpoint, and advance the active owner acceptance steps. Prioritize a complete dashboard-to-paper-trading flow and effective risk controls. Defer additional-user rollout. Each batch must deliver a working owner action or remove a specific blocker. Follow the restrictions and progress rules in that file.
 ```
 
 ## Historical checkpoints
